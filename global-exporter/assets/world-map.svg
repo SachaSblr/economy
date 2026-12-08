@@ -1,0 +1,46 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1100 520">
+  <defs>
+    <style>
+      .land{fill:#2a3446;stroke:#55627a;stroke-width:1.5;cursor:pointer;transition:fill .15s}
+      .land:hover{fill:#3a4a66}
+      .land.selected{fill:#2f5f8f;stroke:#7fc8ff;stroke-width:2.2}
+      .land.home{stroke:#f1c40f;stroke-width:2.4}
+      .label{font:14px sans-serif;fill:#d7e3f3;pointer-events:none}
+      .small{font:11px sans-serif;fill:#9fb3cc;pointer-events:none}
+    </style>
+  </defs>
+  <rect width="1100" height="520" fill="#151b24"/>
+  <!-- subtle grid -->
+  <g stroke="#1e2733" stroke-width="1">
+    <path d="M0 260H1100M550 0V520"/>
+  </g>
+  <!-- North America -->
+  <path id="reg-na" class="land" data-id="na" d="M70,90 L170,60 L290,70 L360,110 L340,170 L300,210 L250,240 L210,210 L170,230 L120,200 L90,150 Z"/>
+  <!-- South America -->
+  <path id="reg-sa" class="land" data-id="sa" d="M260,260 L330,250 L380,290 L390,360 L360,430 L320,460 L280,430 L260,360 L240,300 Z"/>
+  <!-- Europe -->
+  <path id="reg-eu" class="land" data-id="eu" d="M470,110 L540,90 L610,100 L640,140 L610,180 L560,200 L500,190 L460,160 Z"/>
+  <!-- Africa -->
+  <path id="reg-af" class="land" data-id="af" d="M470,220 L560,210 L620,250 L640,330 L600,400 L540,430 L480,400 L450,330 L450,260 Z"/>
+  <!-- Asia -->
+  <path id="reg-as" class="land" data-id="as" d="M620,90 L740,70 L860,90 L930,150 L900,230 L820,260 L730,250 L660,220 L620,170 Z"/>
+  <!-- Oceania -->
+  <path id="reg-oc" class="land" data-id="oc" d="M790,320 L860,300 L940,320 L960,380 L900,420 L820,410 L780,370 Z"/>
+
+  <!-- routes hints -->
+  <g stroke="#33485f" stroke-width="1.2" stroke-dasharray="5 4" fill="none">
+    <line x1="340" y1="150" x2="470" y2="150"/> <!-- na-eu -->
+    <line x1="640" y1="140" x2="660" y2="150"/> <!-- eu-as -->
+    <line x1="560" y1="200" x2="560" y2="220"/> <!-- eu-af -->
+    <line x1="300" y1="210" x2="300" y2="260"/> <!-- na-sa -->
+    <line x1="820" y1="260" x2="860" y2="320"/> <!-- as-oc -->
+  </g>
+
+  <text class="label" x="180" y="150">Сев. Америка</text>
+  <text class="label" x="285" y="355">Юж. Америка</text>
+  <text class="label" x="520" y="150">Европа</text>
+  <text class="label" x="515" y="325">Африка</text>
+  <text class="label" x="730" y="165">Азия</text>
+  <text class="label" x="840" y="365">Океания</text>
+  <text class="small" x="20" y="500">Схематичная карта (v1: континенты). Регионы и маршруты data-driven — масштабируется до 200+.</text>
+</svg>
