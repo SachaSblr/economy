@@ -24,8 +24,9 @@ body{margin:0;font:14px/1.4 "Segoe UI",Tahoma,sans-serif;background:var(--bg);co
 .main{display:grid;grid-template-columns:1.7fr 1fr;gap:10px;margin-bottom:10px}
 .panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;min-width:0}
 .panel-header{display:flex;justify-content:space-between;align-items:center;padding:10px 14px;border-bottom:1px solid var(--line);font-weight:600}
-.map-wrap{position:relative;padding:10px;min-height:420px;display:flex;align-items:center;justify-content:center;background:#141a23;border-radius:0 0 8px 8px}
-.map-wrap svg{width:100%;height:auto;max-height:470px;display:block}
+.map-wrap{position:relative;padding:0;overflow:hidden;height:520px;display:flex;align-items:center;justify-content:center;background:#141a23;border-radius:0 0 8px 8px}
+#world-svg{width:100%;height:100%;max-height:none;display:block}
+.map-wrap svg{width:100%;height:100%;max-height:none;display:block}
 .map-legend{display:flex;gap:16px;padding:8px 14px;border-top:1px solid var(--line);color:var(--muted);font-size:12px;flex-wrap:wrap}
 .legend-item{display:flex;align-items:center;gap:6px}
 .dot{width:10px;height:10px;border-radius:50%;display:inline-block}
@@ -169,10 +170,10 @@ select:disabled,input:disabled,.btn:disabled{opacity:.5;cursor:not-allowed}
 .map-controls{position:absolute;right:10px;bottom:10px;z-index:20;display:flex;flex-direction:column;gap:6px;padding:6px;border-radius:10px;background:rgba(12,19,29,.45);backdrop-filter:blur(2px)}
 .map-controls .btn{min-width:44px;min-height:44px;padding:0;font-size:18px;display:flex;align-items:center;justify-content:center;background:rgba(42,56,80,.78);border-color:rgba(90,122,168,.85);touch-action:manipulation}
 .btn-small{padding:4px 9px;font-size:12px;line-height:1.2}
-.map-select-popover{position:fixed;z-index:35;width:max-content;max-width:min(280px,calc(100vw - 16px));background:rgba(13,21,32,.97);border:1px solid #5a7aa8;border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.5);padding:10px 12px;color:#e6edf6;display:flex;flex-direction:column;gap:8px}
+.map-select-popover{position:absolute;z-index:35;top:0;left:0;width:max-content;max-width:min(280px,calc(100% - 16px));background:rgba(13,21,32,.97);border:1px solid #5a7aa8;border-radius:10px;box-shadow:0 12px 32px rgba(0,0,0,.5);padding:10px 12px;color:#e6edf6;display:flex;flex-direction:column;gap:8px}
 .map-select-popover.hidden{display:none}
 .map-select-popover .msp-title{font-size:15px;font-weight:700;color:#fff}
-.map-select-popover .msp-stats{display:flex;gap:14px}
+.map-select-popover .msp-stats{display:flex;flex-wrap:wrap;gap:6px 14px}
 .map-select-popover .msp-stat{display:flex;flex-direction:column;gap:2px;font-size:11px;color:#9fb3ca}
 .map-select-popover .msp-stat b{font-size:15px;color:#e6edf6}
 .map-select-popover .msp-choose{width:100%;padding:10px 12px;font-size:14px;white-space:nowrap}
@@ -203,8 +204,9 @@ select:disabled,input:disabled,.btn:disabled{opacity:.5;cursor:not-allowed}
   .btn,.tab,input,select{min-height:44px;font-size:16px}
   .btn-small{min-height:44px;min-width:44px;font-size:16px;padding:8px 10px}
   .tab{padding:10px 12px}
-  .map-wrap{min-height:320px}
-  .map-wrap svg{max-height:54vh}
+  .map-wrap{height:62vh;min-height:380px}
+  .map-wrap svg{max-height:none}
+  .map-select-popover{left:8px !important;right:8px;top:auto !important;bottom:8px;width:auto;max-width:none}
   .map-panel .panel-header{padding:8px 10px}
   .ins-inline{grid-template-columns:1fr}
   .ship-form{grid-template-columns:1fr}
