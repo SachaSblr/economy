@@ -594,14 +594,32 @@ function estimateUnitProfit(state, fromCountryId, toCountryId, productId, mode, 
   const tariff = calcTariffCost(from, to, product, units, cogs, state) / units;
   const supply = (state.marketSupply?.[toCountryId]?.[productId] || to.demand[productId]);
   const price = calcMarketPrice(to, productId, supply + units);
+  const risk = fromCountryId === toCountryId ? 0 : calcDeliveryRisk(mode);
+  // expected revenue per shipped unit accounts for cargo lost in transit
+  const effectivePrice = price * (1 - risk);
   const taxRate = to.taxRate * activeEventModifiers(state,to.id,{phase:'tax'}).taxMult;
   const sellPenalty = activeEventModifiers(state,to.id,{phase:'sell',productId}).sellPenalty;
-  const tax = Math.max(0, (price - cogs - logistics - tariff - sellPenalty)) * taxRate;
-  const profit = price - cogs - logistics - tariff - tax - sellPenalty;
-  const margin = price>0 ? (profit/price) : 0;
+  // gross margin: deal profitability before taxes and penalties, net of expected loss
+  const grossMargin = effectivePrice > 0 ? (effectivePrice - cogs - logistics - tariff) / effectivePrice : 0;
+  const tax = Math.max(0, (effectivePrice - cogs - logistics - tariff - sellPenalty)) * taxRate;
+  const profit = effectivePrice - cogs - logistics - tariff - tax - sellPenalty;
+  const netMargin = effectivePrice > 0 ? (profit / effectivePrice) : 0;
   const turns = calcDeliveryTurns(fromCountryId, toCountryId, mode, state.countries);
-  const risk = calcDeliveryRisk(mode);
-  return { price:+price.toFixed(2), cogs:+cogs.toFixed(2), logistics:+logistics.toFixed(2), tariff:+tariff.toFixed(2), tax:+tax.toFixed(2), profit:+profit.toFixed(2), margin, turns, risk };
+  return {
+    price:+price.toFixed(2),
+    effectivePrice:+effectivePrice.toFixed(2),
+    cogs:+cogs.toFixed(2),
+    logistics:+logistics.toFixed(2),
+    tariff:+tariff.toFixed(2),
+    sellPenalty:+sellPenalty.toFixed(2),
+    tax:+tax.toFixed(2),
+    profit:+profit.toFixed(2),
+    grossMargin,
+    netMargin,
+    margin:netMargin,
+    turns,
+    risk
+  };
 }
 
 function countryMarketShare(state, countryId){
@@ -636,13 +654,19 @@ function inventoryUnitsValue(state){
     if(!inv) continue;
     for(const p of PRODUCTS){
       const qty = inv[p.id] || 0;
-      if(qty) sum += qty * c.basePrice[p.id] * 0.7;
+      if(!qty) continue;
+      const parts = state.inventoryCostParts?.[c.id]?.[p.id];
+      const unitCost = parts
+        ? (parts.cogs || 0) + (parts.logistics || 0) + (parts.tariff || 0)
+        : (state.inventoryCost?.[c.id]?.[p.id] || 0);
+      sum += qty * unitCost;
     }
   }
   for(const sh of state.shipments){
-    const to = getCountry(state.countries, sh.to);
-    const p = getProduct(sh.productId);
-    if(to && p) sum += sh.units * to.basePrice[p.id] * 0.7;
+    const unitCost = (typeof sh.unitCost === 'number')
+      ? sh.unitCost
+      : (sh.cogsPerUnit || 0) + (sh.logisticsPerUnit || 0) + (sh.tariffPerUnit || 0);
+    sum += (sh.units || 0) * unitCost;
   }
   return sum;
 }
@@ -650,6 +674,60 @@ function inventoryUnitsValue(state){
 // ===== js/state.js =====
 
 function deepClone(obj){ return JSON.parse(JSON.stringify(obj)); }
+
+function ensureCostTracking(state){
+  if(state._costTrackingReady) return;
+  if(!state.inventoryCost) state.inventoryCost = {};
+  if(!state.inventoryCostParts) state.inventoryCostParts = {};
+  for(const c of state.countries){
+    if(!state.inventoryCost[c.id]) state.inventoryCost[c.id] = {};
+    if(!state.inventoryCostParts[c.id]) state.inventoryCostParts[c.id] = {};
+    for(const p of PRODUCTS){
+      if(typeof state.inventoryCost[c.id][p.id] !== 'number') state.inventoryCost[c.id][p.id] = 0;
+      if(!state.inventoryCostParts[c.id][p.id]) state.inventoryCostParts[c.id][p.id] = {cogs:0, logistics:0, tariff:0};
+    }
+  }
+  state._costTrackingReady = true;
+}
+
+function unitCostPartsAt(state, regionId, productId){
+  const parts = state.inventoryCostParts?.[regionId]?.[productId];
+  return parts
+    ? {cogs:parts.cogs||0, logistics:parts.logistics||0, tariff:parts.tariff||0}
+    : {cogs:0, logistics:0, tariff:0};
+}
+
+// Adds units to a warehouse and blends their per-unit cost basis (weighted average).
+function addInventory(state, countryId, productId, units, parts){
+  if(!(units>0)) return;
+  ensureCostTracking(state);
+  const prevQty = state.inventory[countryId][productId] || 0;
+  const cur = unitCostPartsAt(state, countryId, productId);
+  const newQty = prevQty + units;
+  const mix = (oldV, addV)=> newQty>0 ? (oldV*prevQty + addV*units)/newQty : addV;
+  const next = {
+    cogs: mix(cur.cogs, parts.cogs||0),
+    logistics: mix(cur.logistics, parts.logistics||0),
+    tariff: mix(cur.tariff, parts.tariff||0)
+  };
+  state.inventoryCostParts[countryId][productId] = next;
+  state.inventoryCost[countryId][productId] = next.cogs + next.logistics + next.tariff;
+  state.inventory[countryId][productId] = newQty;
+}
+
+// Removes units from a warehouse, returning the per-unit cost basis that was stored.
+function consumeInventory(state, countryId, productId, units){
+  ensureCostTracking(state);
+  const prevQty = state.inventory[countryId][productId] || 0;
+  const parts = unitCostPartsAt(state, countryId, productId);
+  const newQty = Math.max(0, prevQty - units);
+  state.inventory[countryId][productId] = newQty;
+  if(newQty === 0){
+    state.inventoryCostParts[countryId][productId] = {cogs:0, logistics:0, tariff:0};
+    state.inventoryCost[countryId][productId] = 0;
+  }
+  return parts;
+}
 
 function createInitialState(homeCountryId, industryId){
   const countries = deepClone(COUNTRIES);
@@ -663,6 +741,8 @@ function createInitialState(homeCountryId, industryId){
     countries,
     factories: [],
     inventory: {},
+    inventoryCost: {},
+    inventoryCostParts: {},
     shipments: [],
     competitors: createCompetitors(countries),
     marketSupply: {},
@@ -679,7 +759,14 @@ function createInitialState(homeCountryId, industryId){
   };
   for(const c of countries){
     state.inventory[c.id] = { raw:0, consumer:0, tech:0 };
+    state.inventoryCost[c.id] = { raw:0, consumer:0, tech:0 };
+    state.inventoryCostParts[c.id] = {
+      raw:{cogs:0, logistics:0, tariff:0},
+      consumer:{cogs:0, logistics:0, tariff:0},
+      tech:{cogs:0, logistics:0, tariff:0}
+    };
   }
+  state._costTrackingReady = true;
   const factoryCost = industry.factoryCost;
   state.factories.push({ countryId: homeCountryId, level: 1, wear: 0 });
   state.cash -= factoryCost; // first factory bought
@@ -780,10 +867,9 @@ function produce(state, countryId, productId, units){
   const cost = cogsPerUnit * units;
   if(state.cash < cost) return {ok:false, msg:`Недостаточно денег. Нужно $${fmt(cost)}.`};
   state.cash -= cost;
-  state.inventory[countryId][productId] = (state.inventory[countryId][productId]||0) + units;
+  addInventory(state, countryId, productId, units, {cogs:cogsPerUnit, logistics:0, tariff:0});
   state._turnProduced = state._turnProduced || {};
   state._turnProduced[countryId] = used + units;
-  state.lastTurnReport.cogs += cost;
   addLog(state, `Произведено ${units} ед. "${product.name}" в ${country.name} (себест. $${fmt(cogsPerUnit)}/ед, -$${fmt(cost)}).`, 'info');
   return {ok:true, cost, cogsPerUnit};
 }
@@ -801,19 +887,32 @@ function ship(state, {from,to,productId,units,mode}){
   const toR = getCountry(state.countries, to);
   const product = getProduct(productId);
   const factory = state.factories.find(f=>f.countryId===from);
-  const cogsPerUnit = calcCOGS(fromR, product, factory?.level||1, factory?.wear||0, state);
+  // use the stored cost basis of the goods being shipped (production + any prior delivery/tariff)
+  const stored = unitCostPartsAt(state, from, productId);
+  const priorLogistics = stored.logistics;
+  const priorTariff = stored.tariff;
+  let sourcedCogs = stored.cogs;
+  if(sourcedCogs + priorLogistics + priorTariff <= 0){
+    sourcedCogs = calcCOGS(fromR, product, factory?.level||1, factory?.wear||0, state);
+  }
+  const sourceUnitValue = sourcedCogs + priorLogistics + priorTariff;
   const logistics = calcLogisticsCost(from,to,mode,units,state.countries,state);
-  const tariff = calcTariffCost(fromR,toR,product,units,cogsPerUnit,state);
+  const tariff = calcTariffCost(fromR,toR,product,units,sourceUnitValue,state);
   const totalShipCost = logistics + tariff;
   if(state.cash < totalShipCost) return {ok:false,msg:`Недостаточно денег на доставку/пошлину ($${fmt(totalShipCost)}).`};
   state.cash -= totalShipCost;
-  state.inventory[from][productId] = inv - units;
+  consumeInventory(state, from, productId, units);
   const eta = calcDeliveryTurns(from,to,mode,state.countries);
   const risk = calcDeliveryRisk(mode);
-  const shipment = { id: 'sh'+Math.random().toString(36).slice(2,8), from,to,productId,units,mode,etaTurns:eta, risk, cogsPerUnit, createdTurn: state.turn };
+  const cogsPerUnit = sourcedCogs;
+  const logisticsPerUnit = priorLogistics + logistics / units;
+  const tariffPerUnit = priorTariff + tariff / units;
+  const unitCost = cogsPerUnit + logisticsPerUnit + tariffPerUnit;
+  const shipment = {
+    id: 'sh'+Math.random().toString(36).slice(2,8), from,to,productId,units,mode,etaTurns:eta, risk,
+    cogsPerUnit, logisticsPerUnit, tariffPerUnit, unitCost, createdTurn: state.turn
+  };
   state.shipments.push(shipment);
-  state.lastTurnReport.logistics += logistics;
-  state.lastTurnReport.tariffs += tariff;
   addLog(state, `Отправлено ${units} ед. "${product.name}" ${fromR.name} → ${toR.name} (${TRANSPORT[mode].name}, ETA ${eta} ход., -$${fmt(totalShipCost)}).`, 'info');
   return {ok:true, shipment, logistics, tariff, eta};
 }
@@ -836,12 +935,17 @@ function sellFromInventory(state, countryId, productId, units){
   for(const ev of (state.activeEvents||[])){
     if(ev.turnsLeft>0 && ev.effect?.type==='sellPenalty' && (ev.countryId===countryId || (ev.scope==='macroRegion' && ev.macroRegion===country.macroRegion))) penalty += ev.effect.amount * canSell;
   }
-  state.inventory[countryId][productId] = inv - canSell;
+  const report = state.lastTurnReport;
+  const unitParts = consumeInventory(state, countryId, productId, canSell);
+  // Accrual accounting: recognise cost of goods sold only when goods are sold.
+  report.cogs += unitParts.cogs * canSell;
+  report.logistics += unitParts.logistics * canSell;
+  report.tariffs += unitParts.tariff * canSell;
   state.cash += revenue - penalty;
-  state.lastTurnReport.revenue += revenue;
-  state.lastTurnReport.other += penalty;
-  state.lastTurnReport.salesByCountry[countryId] = (state.lastTurnReport.salesByCountry[countryId]||0) + revenue;
-  state.lastTurnReport.playerSoldByCountry[countryId] = (state.lastTurnReport.playerSoldByCountry[countryId]||0) + canSell;
+  report.revenue += revenue;
+  report.other += penalty;
+  report.salesByCountry[countryId] = (report.salesByCountry[countryId]||0) + revenue;
+  report.playerSoldByCountry[countryId] = (report.playerSoldByCountry[countryId]||0) + canSell;
   addLog(state, `Продано ${canSell} ед. "${product.name}" в ${country.name} по $${fmt(price)} (+$${fmt(revenue)}${penalty?`, штраф -$${fmt(penalty)}`:''}).`, 'good');
   return {ok:true, sold:canSell, price, revenue, penalty};
 }
@@ -878,7 +982,16 @@ function endTurn(state){
     let lost = 0;
     for(let i=0;i<sh.units;i++){ if(Math.random() < sh.risk) lost++; }
     const delivered = sh.units - lost;
-    if(delivered>0){ state.inventory[sh.to][sh.productId] = (state.inventory[sh.to][sh.productId]||0) + delivered; }
+    const shipParts = {
+      cogs: sh.cogsPerUnit || 0,
+      logistics: sh.logisticsPerUnit || 0,
+      tariff: sh.tariffPerUnit || 0
+    };
+    if(delivered>0){ addInventory(state, sh.to, sh.productId, delivered, shipParts); }
+    if(lost>0){
+      const perUnit = (typeof sh.unitCost === 'number') ? sh.unitCost : (shipParts.cogs + shipParts.logistics + shipParts.tariff);
+      report.other += lost * perUnit; // write off the cost basis of cargo lost in transit
+    }
     const fromR = getCountry(state.countries, sh.from); const toR=getCountry(state.countries,sh.to);
     const prod = getProduct(sh.productId);
     if(lost>0) addLog(state, `Доставка ${fromR.name}→${toR.name} (${prod.name}): потеряно ${lost} из ${sh.units} ед.`, 'bad');
@@ -921,7 +1034,11 @@ function endTurn(state){
       for(const ev of (state.activeEvents||[])){
         if(ev.turnsLeft>0 && ev.effect?.type==='sellPenalty' && (ev.countryId===c.id || (ev.scope==='macroRegion' && ev.macroRegion===c.macroRegion))) penalty += ev.effect.amount * playerSold;
       }
-      state.inventory[c.id][p.id] = playerUnits - playerSold;
+      const unitParts = consumeInventory(state, c.id, p.id, playerSold);
+      // Accrual accounting: recognise cost of goods sold upon sale, not production/shipment.
+      report.cogs += unitParts.cogs * playerSold;
+      report.logistics += unitParts.logistics * playerSold;
+      report.tariffs += unitParts.tariff * playerSold;
       state.cash += revenue - penalty;
       report.revenue += revenue;
       report.other += penalty;
@@ -932,11 +1049,15 @@ function endTurn(state){
       }
 
       if(playerUnits>0 || state.factories.some(f=>f.countryId===c.id)){
+        const leftoverRatio = playerUnits>0 ? (playerUnits-playerSold)/playerUnits : 1;
+        // Player selling well takes share from competitors; overstock/absence lets them grow.
+        let shareDelta;
+        if(playerUnits === 0) shareDelta = 0.01;
+        else if(leftoverRatio < 0.25) shareDelta = -0.008;
+        else shareDelta = 0.005;
         for(const comp of state.competitors){
           const cur = comp.share[c.id] || 0.1;
-          const leftoverRatio = playerUnits>0 ? (playerUnits-playerSold)/playerUnits : 0;
-          const target = cur + (playerUnits===0 ? 0.003 : (leftoverRatio>0.4 ? -0.008 : 0.004));
-          comp.share[c.id] = clamp(target, 0.03, 0.45);
+          comp.share[c.id] = clamp(cur + shareDelta, 0.03, 0.45);
         }
       }
     }
@@ -955,7 +1076,11 @@ function endTurn(state){
       const qty = inv[p.id] || 0;
       if(qty>0){
         const spoil = Math.floor(qty * p.spoilage);
-        if(spoil>0){ inv[p.id] = qty - spoil; addLog(state, `Порча на складе ${c.name}: -${spoil} ед. "${p.name}".`, 'bad'); }
+        if(spoil>0){
+          const unitParts = consumeInventory(state, c.id, p.id, spoil);
+          report.other += spoil * (unitParts.cogs + unitParts.logistics + unitParts.tariff);
+          addLog(state, `Порча на складе ${c.name}: -${spoil} ед. "${p.name}".`, 'bad');
+        }
       }
     }
   }
@@ -1414,34 +1539,30 @@ function refreshMap(state){
   ensureOverlayGroups(svg);
   ensureCountryCoords(state);
   const selected = state.selectedCountryId;
-  const selectedProduct = window.__uiSelectedProduct || 'consumer';
+  const industry = INDUSTRIES.find(i=>i.id===state.industryId);
+  const focusProduct = industry?.productFocus?.[0] || 'consumer';
+  const homeId = state.homeCountryId || state.homeRegionId;
   svg.querySelectorAll('.country[data-country]').forEach(group=>{
     const id = group.dataset.country;
     group.classList.toggle('selected', id === selected);
     group.classList.toggle('home', !!state.factories.find(f=>f.countryId===id));
     const c = getCountry(state.countries, id);
     if(!c) return;
-    const supply = state.marketSupply?.[id]?.[selectedProduct] || c.demand[selectedProduct];
-    const price = calcMarketPrice(c, selectedProduct, supply);
-    const homeC = getCountry(state.countries, state.homeCountryId) || c;
-    const factory = state.factories.find(f=>f.countryId===state.homeCountryId);
-    const cogs = calcCOGS(homeC, getProduct(selectedProduct), factory?.level||1, factory?.wear||0, state);
-    let margin = 0;
-    if(state.homeCountryId && state.homeCountryId !== id){
-      const modes = allowedTransports(state.homeCountryId, id, state.countries);
-      const mode = modes.includes('sea') ? 'sea' : (modes.includes('rail') ? 'rail' : (modes.includes('truck') ? 'truck' : modes[0]));
-      if(mode){
-        const est = estimateUnitProfit(state, state.homeCountryId, id, selectedProduct, mode, 20);
-        margin = est ? est.margin : ((price-cogs)/Math.max(1,price));
-      } else {
-        margin = ((price-cogs)/Math.max(1,price));
+    // Real profitability of the industry's focus product from the home base,
+    // using the most profitable available transport (includes logistics, tariffs, risk).
+    let margin = -1;
+    if(homeId){
+      const modes = allowedTransports(homeId, id, state.countries);
+      let best = null;
+      for(const mode of modes){
+        const est = estimateUnitProfit(state, homeId, id, focusProduct, mode, 20);
+        if(est && (!best || est.netMargin > best.netMargin)) best = est;
       }
-    } else {
-      margin = ((price-cogs)/Math.max(1,price));
+      margin = best ? best.netMargin : -1;
     }
     group.classList.remove('margin-good','margin-mid','margin-bad');
-    if(margin > 0.25) group.classList.add('margin-good');
-    else if(margin > 0.05) group.classList.add('margin-mid');
+    if(margin > 0.20) group.classList.add('margin-good');
+    else if(margin >= 0.05) group.classList.add('margin-mid');
     else group.classList.add('margin-bad');
   });
   drawOverlays(svg, state);
@@ -1612,15 +1733,15 @@ function renderInspector(state, handlers){
   const homeId = state.homeCountryId;
   if(homeId && homeId !== c.id){
     const homeC = getCountry(state.countries, homeId);
-    html += '<div class=\"section-title\">Оценка доставки из базы ('+escapeHtml(homeC?.name||homeId)+')</div><table class=\"mini\"><thead><tr><th>Товар</th><th>Транспорт</th><th>Приб./ед.</th><th>Маржа</th><th>ETA</th></tr></thead><tbody>';
+    html += '<div class=\"section-title\">Оценка доставки из базы ('+escapeHtml(homeC?.name||homeId)+')</div><table class=\"mini\"><thead><tr><th>Товар</th><th>Транспорт</th><th>Чист. приб./ед.</th><th>Вал. маржа</th><th>Net-маржа</th><th>ETA</th></tr></thead><tbody>';
     for(const p of PRODUCTS){
       const modes = allowedTransports(homeId, c.id, state.countries);
       const mode = modes.includes('sea') ? 'sea' : (modes.includes('rail') ? 'rail' : (modes.includes('truck') ? 'truck' : modes[0]));
-      if(!mode){ html += '<tr><td>'+p.icon+' '+p.name+'</td><td colspan=\"4\" class=\"muted\">нет маршрута</td></tr>'; continue; }
+      if(!mode){ html += '<tr><td>'+p.icon+' '+p.name+'</td><td colspan=\"5\" class=\"muted\">нет маршрута</td></tr>'; continue; }
       const est = estimateUnitProfit(state, homeId, c.id, p.id, mode, 20);
       if(!est) continue;
       const cls = est.profit>=0 ? 'pnl-pos' : 'pnl-neg';
-      html += '<tr><td>'+p.icon+' '+p.name+'</td><td>'+TRANSPORT[mode].name+'</td><td class=\"'+cls+'\">'+(est.profit>=0?'+':'')+'$'+est.profit.toFixed(1)+'</td><td class=\"'+cls+'\">'+(est.margin*100).toFixed(1)+'%</td><td>'+est.turns+' ход.</td></tr>';
+      html += '<tr><td>'+p.icon+' '+p.name+'</td><td>'+TRANSPORT[mode].name+'</td><td class=\"'+cls+'\">'+(est.profit>=0?'+':'')+'$'+est.profit.toFixed(1)+'</td><td class=\"'+cls+'\">'+(est.grossMargin*100).toFixed(1)+'%</td><td class=\"'+cls+'\">'+(est.netMargin*100).toFixed(1)+'%</td><td>'+est.turns+' ход.</td></tr>';
     }
     html += '</tbody></table>';
   }
@@ -1754,7 +1875,7 @@ function refreshShipPreview(state){
   if(!est){ el.textContent='Нет данных для оценки.'; return; }
   const totalProfit = est.profit * units;
   const cls = totalProfit>=0 ? 'pnl-pos' : 'pnl-neg';
-  el.innerHTML = 'Цена рынка: $'+est.price.toFixed(0)+' • Себест.: $'+est.cogs.toFixed(0)+' • Логистика: $'+est.logistics.toFixed(1)+' • Пошлина: $'+est.tariff.toFixed(1)+' • Налог: $'+est.tax.toFixed(1)+'<br><span class="'+cls+'">Ожид. прибыль: '+(totalProfit>=0?'+':'')+'$'+fmt(totalProfit)+' ('+(est.margin*100).toFixed(1)+'% маржа) • ETA '+est.turns+' ход. • Риск потерь '+(est.risk*100).toFixed(1)+'%</span>';
+  el.innerHTML = 'Цена рынка: $'+est.price.toFixed(0)+' • С учётом риска: $'+est.effectivePrice.toFixed(1)+' • Себест.: $'+est.cogs.toFixed(0)+' • Логистика: $'+est.logistics.toFixed(1)+' • Пошлина: $'+est.tariff.toFixed(1)+' • Налог: $'+est.tax.toFixed(1)+'<br><span class="'+cls+'">Валовая маржа: '+(est.grossMargin*100).toFixed(1)+'% • Чистая прибыль: '+(totalProfit>=0?'+':'')+'$'+fmt(totalProfit)+' ('+(est.netMargin*100).toFixed(1)+'% net, $'+est.profit.toFixed(1)+'/ед.) • ETA '+est.turns+' ход. • Риск потерь '+(est.risk*100).toFixed(1)+'%</span>';
 }
 /* ---------------- Logs / PnL / Modals ---------------- */
 function renderLog(state){
@@ -1778,9 +1899,9 @@ function renderPnL(state){
   pnl.operating = pnl.gross - pnl.storage - pnl.upkeep - pnl.interest - pnl.other;
   pnl.net = r.net;
   box.innerHTML = '<div class=\"pnl-row\"><span>Выручка</span><span class=\"pnl-pos\">+$'+fmt(pnl.revenue)+'</span></div>'
-    + '<div class=\"pnl-row\"><span>Себестоимость (производство)</span><span class=\"pnl-neg\">-$'+fmt(pnl.cogs)+'</span></div>'
-    + '<div class=\"pnl-row\"><span>Логистика</span><span class=\"pnl-neg\">-$'+fmt(pnl.logistics)+'</span></div>'
-    + '<div class=\"pnl-row\"><span>Пошлины</span><span class=\"pnl-neg\">-$'+fmt(pnl.tariffs)+'</span></div>'
+    + '<div class=\"pnl-row\"><span>Себестоимость проданных товаров</span><span class=\"pnl-neg\">-$'+fmt(pnl.cogs)+'</span></div>'
+    + '<div class=\"pnl-row\"><span>Логистика (проданные)</span><span class=\"pnl-neg\">-$'+fmt(pnl.logistics)+'</span></div>'
+    + '<div class=\"pnl-row\"><span>Пошлины (проданные)</span><span class=\"pnl-neg\">-$'+fmt(pnl.tariffs)+'</span></div>'
     + '<div class=\"pnl-row\"><span>Хранение</span><span class=\"pnl-neg\">-$'+fmt(pnl.storage)+'</span></div>'
     + '<div class=\"pnl-row\"><span>Содержание фабрик</span><span class=\"pnl-neg\">-$'+fmt(pnl.upkeep)+'</span></div>'
     + '<div class=\"pnl-row\"><span>Проценты по кредиту</span><span class=\"pnl-neg\">-$'+fmt(pnl.interest)+'</span></div>'

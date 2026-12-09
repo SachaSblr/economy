@@ -188,14 +188,32 @@ export function estimateUnitProfit(state, fromCountryId, toCountryId, productId,
   const tariff = calcTariffCost(from, to, product, units, cogs, state) / units;
   const supply = (state.marketSupply?.[toCountryId]?.[productId] || to.demand[productId]);
   const price = calcMarketPrice(to, productId, supply + units);
+  const risk = fromCountryId === toCountryId ? 0 : calcDeliveryRisk(mode);
+  // expected revenue per shipped unit accounts for cargo lost in transit
+  const effectivePrice = price * (1 - risk);
   const taxRate = to.taxRate * activeEventModifiers(state,to.id,{phase:'tax'}).taxMult;
   const sellPenalty = activeEventModifiers(state,to.id,{phase:'sell',productId}).sellPenalty;
-  const tax = Math.max(0, (price - cogs - logistics - tariff - sellPenalty)) * taxRate;
-  const profit = price - cogs - logistics - tariff - tax - sellPenalty;
-  const margin = price>0 ? (profit/price) : 0;
+  // gross margin: deal profitability before taxes and penalties, net of expected loss
+  const grossMargin = effectivePrice > 0 ? (effectivePrice - cogs - logistics - tariff) / effectivePrice : 0;
+  const tax = Math.max(0, (effectivePrice - cogs - logistics - tariff - sellPenalty)) * taxRate;
+  const profit = effectivePrice - cogs - logistics - tariff - tax - sellPenalty;
+  const netMargin = effectivePrice > 0 ? (profit / effectivePrice) : 0;
   const turns = calcDeliveryTurns(fromCountryId, toCountryId, mode, state.countries);
-  const risk = calcDeliveryRisk(mode);
-  return { price:+price.toFixed(2), cogs:+cogs.toFixed(2), logistics:+logistics.toFixed(2), tariff:+tariff.toFixed(2), tax:+tax.toFixed(2), profit:+profit.toFixed(2), margin, turns, risk };
+  return {
+    price:+price.toFixed(2),
+    effectivePrice:+effectivePrice.toFixed(2),
+    cogs:+cogs.toFixed(2),
+    logistics:+logistics.toFixed(2),
+    tariff:+tariff.toFixed(2),
+    sellPenalty:+sellPenalty.toFixed(2),
+    tax:+tax.toFixed(2),
+    profit:+profit.toFixed(2),
+    grossMargin,
+    netMargin,
+    margin:netMargin,
+    turns,
+    risk
+  };
 }
 
 export function countryMarketShare(state, countryId){
@@ -230,13 +248,19 @@ export function inventoryUnitsValue(state){
     if(!inv) continue;
     for(const p of PRODUCTS){
       const qty = inv[p.id] || 0;
-      if(qty) sum += qty * c.basePrice[p.id] * 0.7;
+      if(!qty) continue;
+      const parts = state.inventoryCostParts?.[c.id]?.[p.id];
+      const unitCost = parts
+        ? (parts.cogs || 0) + (parts.logistics || 0) + (parts.tariff || 0)
+        : (state.inventoryCost?.[c.id]?.[p.id] || 0);
+      sum += qty * unitCost;
     }
   }
   for(const sh of state.shipments){
-    const to = getCountry(state.countries, sh.to);
-    const p = getProduct(sh.productId);
-    if(to && p) sum += sh.units * to.basePrice[p.id] * 0.7;
+    const unitCost = (typeof sh.unitCost === 'number')
+      ? sh.unitCost
+      : (sh.cogsPerUnit || 0) + (sh.logisticsPerUnit || 0) + (sh.tariffPerUnit || 0);
+    sum += (sh.units || 0) * unitCost;
   }
   return sum;
 }

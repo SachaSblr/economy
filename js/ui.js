@@ -349,34 +349,30 @@ export function refreshMap(state){
   ensureOverlayGroups(svg);
   ensureCountryCoords(state);
   const selected = state.selectedCountryId;
-  const selectedProduct = window.__uiSelectedProduct || 'consumer';
+  const industry = INDUSTRIES.find(i=>i.id===state.industryId);
+  const focusProduct = industry?.productFocus?.[0] || 'consumer';
+  const homeId = state.homeCountryId || state.homeRegionId;
   svg.querySelectorAll('.country[data-country]').forEach(group=>{
     const id = group.dataset.country;
     group.classList.toggle('selected', id === selected);
     group.classList.toggle('home', !!state.factories.find(f=>f.countryId===id));
     const c = getCountry(state.countries, id);
     if(!c) return;
-    const supply = state.marketSupply?.[id]?.[selectedProduct] || c.demand[selectedProduct];
-    const price = calcMarketPrice(c, selectedProduct, supply);
-    const homeC = getCountry(state.countries, state.homeCountryId) || c;
-    const factory = state.factories.find(f=>f.countryId===state.homeCountryId);
-    const cogs = calcCOGS(homeC, getProduct(selectedProduct), factory?.level||1, factory?.wear||0, state);
-    let margin = 0;
-    if(state.homeCountryId && state.homeCountryId !== id){
-      const modes = allowedTransports(state.homeCountryId, id, state.countries);
-      const mode = modes.includes('sea') ? 'sea' : (modes.includes('rail') ? 'rail' : (modes.includes('truck') ? 'truck' : modes[0]));
-      if(mode){
-        const est = estimateUnitProfit(state, state.homeCountryId, id, selectedProduct, mode, 20);
-        margin = est ? est.margin : ((price-cogs)/Math.max(1,price));
-      } else {
-        margin = ((price-cogs)/Math.max(1,price));
+    // Real profitability of the industry's focus product from the home base,
+    // using the most profitable available transport (includes logistics, tariffs, risk).
+    let margin = -1;
+    if(homeId){
+      const modes = allowedTransports(homeId, id, state.countries);
+      let best = null;
+      for(const mode of modes){
+        const est = estimateUnitProfit(state, homeId, id, focusProduct, mode, 20);
+        if(est && (!best || est.netMargin > best.netMargin)) best = est;
       }
-    } else {
-      margin = ((price-cogs)/Math.max(1,price));
+      margin = best ? best.netMargin : -1;
     }
     group.classList.remove('margin-good','margin-mid','margin-bad');
-    if(margin > 0.25) group.classList.add('margin-good');
-    else if(margin > 0.05) group.classList.add('margin-mid');
+    if(margin > 0.20) group.classList.add('margin-good');
+    else if(margin >= 0.05) group.classList.add('margin-mid');
     else group.classList.add('margin-bad');
   });
   drawOverlays(svg, state);
@@ -547,15 +543,15 @@ function renderInspector(state, handlers){
   const homeId = state.homeCountryId;
   if(homeId && homeId !== c.id){
     const homeC = getCountry(state.countries, homeId);
-    html += '<div class=\"section-title\">Оценка доставки из базы ('+escapeHtml(homeC?.name||homeId)+')</div><table class=\"mini\"><thead><tr><th>Товар</th><th>Транспорт</th><th>Приб./ед.</th><th>Маржа</th><th>ETA</th></tr></thead><tbody>';
+    html += '<div class=\"section-title\">Оценка доставки из базы ('+escapeHtml(homeC?.name||homeId)+')</div><table class=\"mini\"><thead><tr><th>Товар</th><th>Транспорт</th><th>Чист. приб./ед.</th><th>Вал. маржа</th><th>Net-маржа</th><th>ETA</th></tr></thead><tbody>';
     for(const p of PRODUCTS){
       const modes = allowedTransports(homeId, c.id, state.countries);
       const mode = modes.includes('sea') ? 'sea' : (modes.includes('rail') ? 'rail' : (modes.includes('truck') ? 'truck' : modes[0]));
-      if(!mode){ html += '<tr><td>'+p.icon+' '+p.name+'</td><td colspan=\"4\" class=\"muted\">нет маршрута</td></tr>'; continue; }
+      if(!mode){ html += '<tr><td>'+p.icon+' '+p.name+'</td><td colspan=\"5\" class=\"muted\">нет маршрута</td></tr>'; continue; }
       const est = estimateUnitProfit(state, homeId, c.id, p.id, mode, 20);
       if(!est) continue;
       const cls = est.profit>=0 ? 'pnl-pos' : 'pnl-neg';
-      html += '<tr><td>'+p.icon+' '+p.name+'</td><td>'+TRANSPORT[mode].name+'</td><td class=\"'+cls+'\">'+(est.profit>=0?'+':'')+'$'+est.profit.toFixed(1)+'</td><td class=\"'+cls+'\">'+(est.margin*100).toFixed(1)+'%</td><td>'+est.turns+' ход.</td></tr>';
+      html += '<tr><td>'+p.icon+' '+p.name+'</td><td>'+TRANSPORT[mode].name+'</td><td class=\"'+cls+'\">'+(est.profit>=0?'+':'')+'$'+est.profit.toFixed(1)+'</td><td class=\"'+cls+'\">'+(est.grossMargin*100).toFixed(1)+'%</td><td class=\"'+cls+'\">'+(est.netMargin*100).toFixed(1)+'%</td><td>'+est.turns+' ход.</td></tr>';
     }
     html += '</tbody></table>';
   }
@@ -689,7 +685,7 @@ function refreshShipPreview(state){
   if(!est){ el.textContent='Нет данных для оценки.'; return; }
   const totalProfit = est.profit * units;
   const cls = totalProfit>=0 ? 'pnl-pos' : 'pnl-neg';
-  el.innerHTML = 'Цена рынка: $'+est.price.toFixed(0)+' • Себест.: $'+est.cogs.toFixed(0)+' • Логистика: $'+est.logistics.toFixed(1)+' • Пошлина: $'+est.tariff.toFixed(1)+' • Налог: $'+est.tax.toFixed(1)+'<br><span class="'+cls+'">Ожид. прибыль: '+(totalProfit>=0?'+':'')+'$'+fmt(totalProfit)+' ('+(est.margin*100).toFixed(1)+'% маржа) • ETA '+est.turns+' ход. • Риск потерь '+(est.risk*100).toFixed(1)+'%</span>';
+  el.innerHTML = 'Цена рынка: $'+est.price.toFixed(0)+' • С учётом риска: $'+est.effectivePrice.toFixed(1)+' • Себест.: $'+est.cogs.toFixed(0)+' • Логистика: $'+est.logistics.toFixed(1)+' • Пошлина: $'+est.tariff.toFixed(1)+' • Налог: $'+est.tax.toFixed(1)+'<br><span class="'+cls+'">Валовая маржа: '+(est.grossMargin*100).toFixed(1)+'% • Чистая прибыль: '+(totalProfit>=0?'+':'')+'$'+fmt(totalProfit)+' ('+(est.netMargin*100).toFixed(1)+'% net, $'+est.profit.toFixed(1)+'/ед.) • ETA '+est.turns+' ход. • Риск потерь '+(est.risk*100).toFixed(1)+'%</span>';
 }
 /* ---------------- Logs / PnL / Modals ---------------- */
 function renderLog(state){
@@ -713,9 +709,9 @@ function renderPnL(state){
   pnl.operating = pnl.gross - pnl.storage - pnl.upkeep - pnl.interest - pnl.other;
   pnl.net = r.net;
   box.innerHTML = '<div class=\"pnl-row\"><span>Выручка</span><span class=\"pnl-pos\">+$'+fmt(pnl.revenue)+'</span></div>'
-    + '<div class=\"pnl-row\"><span>Себестоимость (производство)</span><span class=\"pnl-neg\">-$'+fmt(pnl.cogs)+'</span></div>'
-    + '<div class=\"pnl-row\"><span>Логистика</span><span class=\"pnl-neg\">-$'+fmt(pnl.logistics)+'</span></div>'
-    + '<div class=\"pnl-row\"><span>Пошлины</span><span class=\"pnl-neg\">-$'+fmt(pnl.tariffs)+'</span></div>'
+    + '<div class=\"pnl-row\"><span>Себестоимость проданных товаров</span><span class=\"pnl-neg\">-$'+fmt(pnl.cogs)+'</span></div>'
+    + '<div class=\"pnl-row\"><span>Логистика (проданные)</span><span class=\"pnl-neg\">-$'+fmt(pnl.logistics)+'</span></div>'
+    + '<div class=\"pnl-row\"><span>Пошлины (проданные)</span><span class=\"pnl-neg\">-$'+fmt(pnl.tariffs)+'</span></div>'
     + '<div class=\"pnl-row\"><span>Хранение</span><span class=\"pnl-neg\">-$'+fmt(pnl.storage)+'</span></div>'
     + '<div class=\"pnl-row\"><span>Содержание фабрик</span><span class=\"pnl-neg\">-$'+fmt(pnl.upkeep)+'</span></div>'
     + '<div class=\"pnl-row\"><span>Проценты по кредиту</span><span class=\"pnl-neg\">-$'+fmt(pnl.interest)+'</span></div>'

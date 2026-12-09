@@ -4,6 +4,60 @@ import { rollEvent } from './events.js';
 
 function deepClone(obj){ return JSON.parse(JSON.stringify(obj)); }
 
+function ensureCostTracking(state){
+  if(state._costTrackingReady) return;
+  if(!state.inventoryCost) state.inventoryCost = {};
+  if(!state.inventoryCostParts) state.inventoryCostParts = {};
+  for(const c of state.countries){
+    if(!state.inventoryCost[c.id]) state.inventoryCost[c.id] = {};
+    if(!state.inventoryCostParts[c.id]) state.inventoryCostParts[c.id] = {};
+    for(const p of PRODUCTS){
+      if(typeof state.inventoryCost[c.id][p.id] !== 'number') state.inventoryCost[c.id][p.id] = 0;
+      if(!state.inventoryCostParts[c.id][p.id]) state.inventoryCostParts[c.id][p.id] = {cogs:0, logistics:0, tariff:0};
+    }
+  }
+  state._costTrackingReady = true;
+}
+
+function unitCostPartsAt(state, regionId, productId){
+  const parts = state.inventoryCostParts?.[regionId]?.[productId];
+  return parts
+    ? {cogs:parts.cogs||0, logistics:parts.logistics||0, tariff:parts.tariff||0}
+    : {cogs:0, logistics:0, tariff:0};
+}
+
+// Adds units to a warehouse and blends their per-unit cost basis (weighted average).
+function addInventory(state, countryId, productId, units, parts){
+  if(!(units>0)) return;
+  ensureCostTracking(state);
+  const prevQty = state.inventory[countryId][productId] || 0;
+  const cur = unitCostPartsAt(state, countryId, productId);
+  const newQty = prevQty + units;
+  const mix = (oldV, addV)=> newQty>0 ? (oldV*prevQty + addV*units)/newQty : addV;
+  const next = {
+    cogs: mix(cur.cogs, parts.cogs||0),
+    logistics: mix(cur.logistics, parts.logistics||0),
+    tariff: mix(cur.tariff, parts.tariff||0)
+  };
+  state.inventoryCostParts[countryId][productId] = next;
+  state.inventoryCost[countryId][productId] = next.cogs + next.logistics + next.tariff;
+  state.inventory[countryId][productId] = newQty;
+}
+
+// Removes units from a warehouse, returning the per-unit cost basis that was stored.
+function consumeInventory(state, countryId, productId, units){
+  ensureCostTracking(state);
+  const prevQty = state.inventory[countryId][productId] || 0;
+  const parts = unitCostPartsAt(state, countryId, productId);
+  const newQty = Math.max(0, prevQty - units);
+  state.inventory[countryId][productId] = newQty;
+  if(newQty === 0){
+    state.inventoryCostParts[countryId][productId] = {cogs:0, logistics:0, tariff:0};
+    state.inventoryCost[countryId][productId] = 0;
+  }
+  return parts;
+}
+
 export function createInitialState(homeCountryId, industryId){
   const countries = deepClone(COUNTRIES);
   const industry = INDUSTRIES.find(i=>i.id===industryId) || INDUSTRIES[0];
@@ -16,6 +70,8 @@ export function createInitialState(homeCountryId, industryId){
     countries,
     factories: [],
     inventory: {},
+    inventoryCost: {},
+    inventoryCostParts: {},
     shipments: [],
     competitors: createCompetitors(countries),
     marketSupply: {},
@@ -32,7 +88,14 @@ export function createInitialState(homeCountryId, industryId){
   };
   for(const c of countries){
     state.inventory[c.id] = { raw:0, consumer:0, tech:0 };
+    state.inventoryCost[c.id] = { raw:0, consumer:0, tech:0 };
+    state.inventoryCostParts[c.id] = {
+      raw:{cogs:0, logistics:0, tariff:0},
+      consumer:{cogs:0, logistics:0, tariff:0},
+      tech:{cogs:0, logistics:0, tariff:0}
+    };
   }
+  state._costTrackingReady = true;
   const factoryCost = industry.factoryCost;
   state.factories.push({ countryId: homeCountryId, level: 1, wear: 0 });
   state.cash -= factoryCost; // first factory bought
@@ -133,10 +196,9 @@ export function produce(state, countryId, productId, units){
   const cost = cogsPerUnit * units;
   if(state.cash < cost) return {ok:false, msg:`Недостаточно денег. Нужно $${fmt(cost)}.`};
   state.cash -= cost;
-  state.inventory[countryId][productId] = (state.inventory[countryId][productId]||0) + units;
+  addInventory(state, countryId, productId, units, {cogs:cogsPerUnit, logistics:0, tariff:0});
   state._turnProduced = state._turnProduced || {};
   state._turnProduced[countryId] = used + units;
-  state.lastTurnReport.cogs += cost;
   addLog(state, `Произведено ${units} ед. "${product.name}" в ${country.name} (себест. $${fmt(cogsPerUnit)}/ед, -$${fmt(cost)}).`, 'info');
   return {ok:true, cost, cogsPerUnit};
 }
@@ -154,19 +216,32 @@ export function ship(state, {from,to,productId,units,mode}){
   const toR = getCountry(state.countries, to);
   const product = getProduct(productId);
   const factory = state.factories.find(f=>f.countryId===from);
-  const cogsPerUnit = calcCOGS(fromR, product, factory?.level||1, factory?.wear||0, state);
+  // use the stored cost basis of the goods being shipped (production + any prior delivery/tariff)
+  const stored = unitCostPartsAt(state, from, productId);
+  const priorLogistics = stored.logistics;
+  const priorTariff = stored.tariff;
+  let sourcedCogs = stored.cogs;
+  if(sourcedCogs + priorLogistics + priorTariff <= 0){
+    sourcedCogs = calcCOGS(fromR, product, factory?.level||1, factory?.wear||0, state);
+  }
+  const sourceUnitValue = sourcedCogs + priorLogistics + priorTariff;
   const logistics = calcLogisticsCost(from,to,mode,units,state.countries,state);
-  const tariff = calcTariffCost(fromR,toR,product,units,cogsPerUnit,state);
+  const tariff = calcTariffCost(fromR,toR,product,units,sourceUnitValue,state);
   const totalShipCost = logistics + tariff;
   if(state.cash < totalShipCost) return {ok:false,msg:`Недостаточно денег на доставку/пошлину ($${fmt(totalShipCost)}).`};
   state.cash -= totalShipCost;
-  state.inventory[from][productId] = inv - units;
+  consumeInventory(state, from, productId, units);
   const eta = calcDeliveryTurns(from,to,mode,state.countries);
   const risk = calcDeliveryRisk(mode);
-  const shipment = { id: 'sh'+Math.random().toString(36).slice(2,8), from,to,productId,units,mode,etaTurns:eta, risk, cogsPerUnit, createdTurn: state.turn };
+  const cogsPerUnit = sourcedCogs;
+  const logisticsPerUnit = priorLogistics + logistics / units;
+  const tariffPerUnit = priorTariff + tariff / units;
+  const unitCost = cogsPerUnit + logisticsPerUnit + tariffPerUnit;
+  const shipment = {
+    id: 'sh'+Math.random().toString(36).slice(2,8), from,to,productId,units,mode,etaTurns:eta, risk,
+    cogsPerUnit, logisticsPerUnit, tariffPerUnit, unitCost, createdTurn: state.turn
+  };
   state.shipments.push(shipment);
-  state.lastTurnReport.logistics += logistics;
-  state.lastTurnReport.tariffs += tariff;
   addLog(state, `Отправлено ${units} ед. "${product.name}" ${fromR.name} → ${toR.name} (${TRANSPORT[mode].name}, ETA ${eta} ход., -$${fmt(totalShipCost)}).`, 'info');
   return {ok:true, shipment, logistics, tariff, eta};
 }
@@ -189,12 +264,17 @@ export function sellFromInventory(state, countryId, productId, units){
   for(const ev of (state.activeEvents||[])){
     if(ev.turnsLeft>0 && ev.effect?.type==='sellPenalty' && (ev.countryId===countryId || (ev.scope==='macroRegion' && ev.macroRegion===country.macroRegion))) penalty += ev.effect.amount * canSell;
   }
-  state.inventory[countryId][productId] = inv - canSell;
+  const report = state.lastTurnReport;
+  const unitParts = consumeInventory(state, countryId, productId, canSell);
+  // Accrual accounting: recognise cost of goods sold only when goods are sold.
+  report.cogs += unitParts.cogs * canSell;
+  report.logistics += unitParts.logistics * canSell;
+  report.tariffs += unitParts.tariff * canSell;
   state.cash += revenue - penalty;
-  state.lastTurnReport.revenue += revenue;
-  state.lastTurnReport.other += penalty;
-  state.lastTurnReport.salesByCountry[countryId] = (state.lastTurnReport.salesByCountry[countryId]||0) + revenue;
-  state.lastTurnReport.playerSoldByCountry[countryId] = (state.lastTurnReport.playerSoldByCountry[countryId]||0) + canSell;
+  report.revenue += revenue;
+  report.other += penalty;
+  report.salesByCountry[countryId] = (report.salesByCountry[countryId]||0) + revenue;
+  report.playerSoldByCountry[countryId] = (report.playerSoldByCountry[countryId]||0) + canSell;
   addLog(state, `Продано ${canSell} ед. "${product.name}" в ${country.name} по $${fmt(price)} (+$${fmt(revenue)}${penalty?`, штраф -$${fmt(penalty)}`:''}).`, 'good');
   return {ok:true, sold:canSell, price, revenue, penalty};
 }
@@ -231,7 +311,16 @@ export function endTurn(state){
     let lost = 0;
     for(let i=0;i<sh.units;i++){ if(Math.random() < sh.risk) lost++; }
     const delivered = sh.units - lost;
-    if(delivered>0){ state.inventory[sh.to][sh.productId] = (state.inventory[sh.to][sh.productId]||0) + delivered; }
+    const shipParts = {
+      cogs: sh.cogsPerUnit || 0,
+      logistics: sh.logisticsPerUnit || 0,
+      tariff: sh.tariffPerUnit || 0
+    };
+    if(delivered>0){ addInventory(state, sh.to, sh.productId, delivered, shipParts); }
+    if(lost>0){
+      const perUnit = (typeof sh.unitCost === 'number') ? sh.unitCost : (shipParts.cogs + shipParts.logistics + shipParts.tariff);
+      report.other += lost * perUnit; // write off the cost basis of cargo lost in transit
+    }
     const fromR = getCountry(state.countries, sh.from); const toR=getCountry(state.countries,sh.to);
     const prod = getProduct(sh.productId);
     if(lost>0) addLog(state, `Доставка ${fromR.name}→${toR.name} (${prod.name}): потеряно ${lost} из ${sh.units} ед.`, 'bad');
@@ -274,7 +363,11 @@ export function endTurn(state){
       for(const ev of (state.activeEvents||[])){
         if(ev.turnsLeft>0 && ev.effect?.type==='sellPenalty' && (ev.countryId===c.id || (ev.scope==='macroRegion' && ev.macroRegion===c.macroRegion))) penalty += ev.effect.amount * playerSold;
       }
-      state.inventory[c.id][p.id] = playerUnits - playerSold;
+      const unitParts = consumeInventory(state, c.id, p.id, playerSold);
+      // Accrual accounting: recognise cost of goods sold upon sale, not production/shipment.
+      report.cogs += unitParts.cogs * playerSold;
+      report.logistics += unitParts.logistics * playerSold;
+      report.tariffs += unitParts.tariff * playerSold;
       state.cash += revenue - penalty;
       report.revenue += revenue;
       report.other += penalty;
@@ -285,11 +378,15 @@ export function endTurn(state){
       }
 
       if(playerUnits>0 || state.factories.some(f=>f.countryId===c.id)){
+        const leftoverRatio = playerUnits>0 ? (playerUnits-playerSold)/playerUnits : 1;
+        // Player selling well takes share from competitors; overstock/absence lets them grow.
+        let shareDelta;
+        if(playerUnits === 0) shareDelta = 0.01;
+        else if(leftoverRatio < 0.25) shareDelta = -0.008;
+        else shareDelta = 0.005;
         for(const comp of state.competitors){
           const cur = comp.share[c.id] || 0.1;
-          const leftoverRatio = playerUnits>0 ? (playerUnits-playerSold)/playerUnits : 0;
-          const target = cur + (playerUnits===0 ? 0.003 : (leftoverRatio>0.4 ? -0.008 : 0.004));
-          comp.share[c.id] = clamp(target, 0.03, 0.45);
+          comp.share[c.id] = clamp(cur + shareDelta, 0.03, 0.45);
         }
       }
     }
@@ -308,7 +405,11 @@ export function endTurn(state){
       const qty = inv[p.id] || 0;
       if(qty>0){
         const spoil = Math.floor(qty * p.spoilage);
-        if(spoil>0){ inv[p.id] = qty - spoil; addLog(state, `Порча на складе ${c.name}: -${spoil} ед. "${p.name}".`, 'bad'); }
+        if(spoil>0){
+          const unitParts = consumeInventory(state, c.id, p.id, spoil);
+          report.other += spoil * (unitParts.cogs + unitParts.logistics + unitParts.tariff);
+          addLog(state, `Порча на складе ${c.name}: -${spoil} ед. "${p.name}".`, 'bad');
+        }
       }
     }
   }
