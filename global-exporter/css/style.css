@@ -155,3 +155,21 @@ select:disabled,input:disabled,.btn:disabled{opacity:.5;cursor:not-allowed}
   .ship-form{grid-template-columns:1fr}
   .ins-inline{grid-template-columns:1fr}
 }
+
+/* Map controls / tooltip */
+.map-toolbar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.map-controls{display:flex;gap:6px}
+.btn-small{padding:4px 9px;font-size:12px;line-height:1.2}
+.map-tooltip{position:fixed;z-index:1000;width:max-content;max-width:290px;background:rgba(12,19,29,.96);border:1px solid #33506f;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.45);padding:10px 12px;color:#dce9f8;font:12px/1.45 "Segoe UI",sans-serif;pointer-events:none}
+.map-tooltip .tt-title{font-size:14px;font-weight:700;color:#fff;margin-bottom:6px}
+.map-tooltip .tt-row{display:flex;justify-content:space-between;gap:14px;padding:2px 0}
+.map-tooltip .tt-row span:first-child{color:#9fb3ca}
+.map-tooltip .tt-badge{margin-top:6px;padding:3px 7px;border-radius:5px;font-size:11px;display:inline-block}
+.map-tooltip .tt-badge.good{background:rgba(78,203,113,.18);color:#9be3ad}
+.map-tooltip .tt-badge.bad{background:rgba(255,107,107,.18);color:#ffb2b2}
+.neighbor-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.link-btn{background:transparent;border:1px solid #36506c;color:#9fc7ef;border-radius:5px;padding:4px 8px;font-size:11px;cursor:pointer}
+.link-btn:hover{background:#24405e;color:#fff}
+#map-overlays #map-routes{pointer-events:none}
+.ship-dot{fill:#ffd166;stroke:#1a2230;stroke-width:1}
+@keyframes dashmove{to{stroke-dashoffset:-140}}

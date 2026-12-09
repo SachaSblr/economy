@@ -13,18 +13,15 @@ const GAME = {
 };
 
 const INDUSTRIES = [
-  { id:'electronics', name:'Смартфоны / Электроника', icon:'📱', startCash: 500000, factoryCost: 140000, description:'Высокая маржа, волатильный спрос, чувствительность к пошлинам.',
-    productFocus:['tech','consumer'], eventBias:'tech' },
-  { id:'clothing', name:'Одежда / Текстиль', icon:'👕', startCash: 350000, factoryCost: 90000, description:'Быстрый оборот, ниже барьер входа, чувствительность к логистике и зарплатам.',
-    productFocus:['consumer','raw'], eventBias:'clothing' },
-  { id:'coffee', name:'Кофе / Продукты', icon:'☕', startCash: 300000, factoryCost: 80000, description:'Стабильный спрос, риск порчи, зависимость от сырья и пошлин.',
-    productFocus:['raw','consumer'], eventBias:'food' },
+  { id:'electronics', name:'Электроника / комплектующие', icon:'🔌', startCash: 500000, factoryCost: 140000, description:'Высокая маржа, чувствительность к пошлинам, логистике и технологиям.', productFocus:['tech','consumer'], eventBias:'tech' },
+  { id:'clothing', name:'Одежда / текстиль', icon:'👕', startCash: 350000, factoryCost: 90000, description:'Быстрый спрос, ниже вход, чувствительность к логистике и трендам.', productFocus:['consumer','raw'], eventBias:'clothing' },
+  { id:'coffee', name:'Кофе / продукты', icon:'☕', startCash: 300000, factoryCost: 80000, description:'Стабильный сбыт, но ниже маржа, зависимость от сырья и пошлин.', productFocus:['raw','consumer'], eventBias:'food' },
 ];
 
 const PRODUCTS = [
-  { id: 'raw', name: 'Сырьё/ингредиенты', icon: '⛏️', basePrice: 120, volatility: 0.08, elasticity: 1.1, tariffSensitivity: 0.6, spoilage: 0.03, bulk: 1.2 },
-  { id: 'consumer', name: 'Потреб. товары', icon: '📦', basePrice: 320, volatility: 0.12, elasticity: 1.5, tariffSensitivity: 1.0, spoilage: 0.015, bulk: 1.0 },
-  { id: 'tech', name: 'Техника/премиум', icon: '💻', basePrice: 900, volatility: 0.22, elasticity: 1.9, tariffSensitivity: 1.3, spoilage: 0.004, bulk: 0.7 },
+  { id: 'raw', name: 'Сырьё/полуфабрикаты', icon:'📦', basePrice: 120, volatility: 0.08, elasticity: 1.1, tariffSensitivity: 0.6, spoilage: 0.03, bulk: 1.2 },
+  { id: 'consumer', name: 'Потреб. товары', icon:'🛍️', basePrice: 320, volatility: 0.12, elasticity: 1.5, tariffSensitivity: 1.0, spoilage: 0.015, bulk: 1.0 },
+  { id: 'tech', name: 'Техника/премиум', icon:'💻', basePrice: 900, volatility: 0.22, elasticity: 1.9, tariffSensitivity: 1.3, spoilage: 0.004, bulk: 0.7 },
 ];
 
 // capacity in units (100kg each), cost per unit per 1000km, speed turns, risk loss, infra needed
@@ -35,49 +32,237 @@ const TRANSPORT = {
   air:   { id:'air',   name:'Авиа',  icon:'✈️', capacity: 20,  costPer1000km: 55, speedTurns: 0, risk: 0.005, needs:['airport'] },
 };
 
-const REGIONS = [
-  { id:'eu', name:'Европа',        continent:'Европа',       x:1035, y:170, labelX:1035, labelY:150, color:'#4a90d9',
-    demand:{raw:180,consumer:220,tech:160}, demandGrowth:{raw:0.01,consumer:0.015,tech:0.02},
-    basePrice:{raw:130,consumer:350,tech:980}, taxRate:0.22, tariffRate:0.05,
-    labor:55, energy:35, rawMat:40, inflation:0.02, fxRisk:0.01, storageCost:2.0, infra:{port:true,rail:true,road:true,airport:true}, stability:0.95 },
-  { id:'as', name:'Азия',          continent:'Азия',         x:1433,y:289, labelX:1433,labelY:290, color:'#e6a23c',
-    demand:{raw:260,consumer:300,tech:240}, demandGrowth:{raw:0.02,consumer:0.025,tech:0.03},
-    basePrice:{raw:110,consumer:300,tech:860}, taxRate:0.18, tariffRate:0.07,
-    labor:25, energy:30, rawMat:30, inflation:0.03, fxRisk:0.02, storageCost:1.4, infra:{port:true,rail:true,road:true,airport:true}, stability:0.9 },
-  { id:'na', name:'Сев. Америка',  continent:'Сев. Америка', x:520, y:235, labelX:520, labelY:230, color:'#67c23a',
-    demand:{raw:160,consumer:260,tech:210}, demandGrowth:{raw:0.008,consumer:0.012,tech:0.02},
-    basePrice:{raw:125,consumer:340,tech:960}, taxRate:0.21, tariffRate:0.04,
-    labor:60, energy:25, rawMat:38, inflation:0.02, fxRisk:0.005, storageCost:1.8, infra:{port:true,rail:true,road:true,airport:true}, stability:0.96 },
-  { id:'sa', name:'Юж. Америка',   continent:'Юж. Америка',  x:658, y:639, labelX:658, labelY:639, color:'#50c878',
-    demand:{raw:140,consumer:120,tech:70},  demandGrowth:{raw:0.015,consumer:0.02,tech:0.025},
-    basePrice:{raw:115,consumer:310,tech:920}, taxRate:0.25, tariffRate:0.09,
-    labor:22, energy:28, rawMat:25, inflation:0.05, fxRisk:0.05, storageCost:1.2, infra:{port:true,rail:true,road:true,airport:true}, stability:0.82 },
-  { id:'af', name:'Африка',        continent:'Африка',       x:1090,y:490, labelX:1090,labelY:490, color:'#f39c12',
-    demand:{raw:120,consumer:100,tech:50},  demandGrowth:{raw:0.02,consumer:0.03,tech:0.035},
-    basePrice:{raw:135,consumer:360,tech:1050}, taxRate:0.28, tariffRate:0.11,
-    labor:15, energy:32, rawMat:20, inflation:0.06, fxRisk:0.07, storageCost:1.1, infra:{port:true,rail:false,road:true,airport:true}, stability:0.75 },
-  { id:'oc', name:'Океания',       continent:'Океания',      x:1716,y:655, labelX:1716,labelY:655, color:'#9b59b6',
-    demand:{raw:70, consumer:90, tech:80},  demandGrowth:{raw:0.01,consumer:0.015,tech:0.02},
-    basePrice:{raw:140,consumer:370,tech:1020}, taxRate:0.24, tariffRate:0.06,
-    labor:58, energy:33, rawMat:45, inflation:0.02, fxRisk:0.015, storageCost:2.2, infra:{port:true,rail:true,road:true,airport:true}, stability:0.94 },
-];
+const MACRO_REGIONS = {
+  eu: { id:'eu', name:'Европа' },
+  as: { id:'as', name:'Азия' },
+  na: { id:'na', name:'Северная Америка' },
+  sa: { id:'sa', name:'Южная Америка' },
+  af: { id:'af', name:'Африка' },
+  oc: { id:'oc', name:'Океания' },
+};
 
-const ROUTES = [
-  { from:'eu', to:'as', distanceKm: 6500, landConnected:true,  sea:true  },
-  { from:'eu', to:'na', distanceKm: 6200, landConnected:false, sea:true  },
-  { from:'eu', to:'sa', distanceKm: 9600, landConnected:false, sea:true  },
-  { from:'eu', to:'af', distanceKm: 4200, landConnected:false, sea:true  },
-  { from:'eu', to:'oc', distanceKm: 15000,landConnected:false, sea:true  },
-  { from:'as', to:'na', distanceKm: 9800, landConnected:false, sea:true  },
-  { from:'as', to:'sa', distanceKm: 17000,landConnected:false, sea:true  },
-  { from:'as', to:'af', distanceKm: 8000, landConnected:false, sea:true  },
-  { from:'as', to:'oc', distanceKm: 7000, landConnected:false, sea:true  },
-  { from:'na', to:'sa', distanceKm: 7200, landConnected:true,  sea:true  },
-  { from:'na', to:'af', distanceKm: 10500,landConnected:false, sea:true  },
-  { from:'na', to:'oc', distanceKm: 12500,landConnected:false, sea:true  },
-  { from:'sa', to:'af', distanceKm: 6800, landConnected:false, sea:true  },
-  { from:'sa', to:'oc', distanceKm: 14000,landConnected:false, sea:true  },
-  { from:'af', to:'oc', distanceKm: 11000,landConnected:false, sea:true  },
+const MACRO_REGION_LIST = Object.values(MACRO_REGIONS);
+
+const COUNTRIES = [
+  {id:'at',name:'Австрия',macroRegion:'eu',x:0,y:0,neighbors:["de","cz","sk","hu","si","it","ch"],landlocked:true,infra:{port:false,rail:true,road:true,airport:true},demand:{raw:270,consumer:314,tech:216},demandGrowth:{raw:0.012,consumer:0.017,tech:0.022},basePrice:{raw:179,consumer:468,tech:1372},taxRate:0.24,tariffRate:0.04,labor:68,energy:38,rawMat:45,inflation:0.02,fxRisk:0.01,storageCost:1.8,stability:0.95},
+  {id:'al',name:'Албания',macroRegion:'eu',x:0,y:0,neighbors:["me","xk","mk","gr"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:90,consumer:116,tech:72},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:120,consumer:313,tech:902},taxRate:0.25,tariffRate:0.04,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'by',name:'Беларусь',macroRegion:'eu',x:0,y:0,neighbors:["ru","ua","pl","lt","lv"],landlocked:true,infra:{port:false,rail:true,road:true,airport:true},demand:{raw:95,consumer:105,tech:76},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:120,consumer:313,tech:902},taxRate:0.25,tariffRate:0.04,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'be',name:'Бельгия',macroRegion:'eu',x:0,y:0,neighbors:["fr","de","lu","nl"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:284,consumer:314,tech:228},demandGrowth:{raw:0.012,consumer:0.017,tech:0.022},basePrice:{raw:179,consumer:468,tech:1372},taxRate:0.24,tariffRate:0.04,labor:68,energy:38,rawMat:45,inflation:0.02,fxRisk:0.01,storageCost:1.8,stability:0.95},
+  {id:'bg',name:'Болгария',macroRegion:'eu',x:0,y:0,neighbors:["ro","rs","mk","gr","tr"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:170,consumer:208,tech:137},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:132,consumer:344,tech:992},taxRate:0.1,tariffRate:0.04,labor:20,energy:28,rawMat:26,inflation:0.04,fxRisk:0.02,storageCost:1.8,stability:0.8},
+  {id:'ba',name:'Босния и Герцеговина',macroRegion:'eu',x:0,y:0,neighbors:["hr","rs","me"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:95,consumer:110,tech:76},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:120,consumer:313,tech:902},taxRate:0.25,tariffRate:0.04,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'gb',name:'Великобритания',macroRegion:'eu',x:0,y:0,neighbors:["ie"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:140,consumer:240,tech:200},demandGrowth:{raw:0.012,consumer:0.017,tech:0.022},basePrice:{raw:179,consumer:468,tech:1372},taxRate:0.25,tariffRate:0.04,labor:60,energy:36,rawMat:40,inflation:0.025,fxRisk:0.02,storageCost:1.8,stability:0.93},
+  {id:'hu',name:'Венгрия',macroRegion:'eu',x:0,y:0,neighbors:["at","sk","ua","ro","rs","hr","si"],landlocked:true,infra:{port:false,rail:true,road:true,airport:true},demand:{raw:178,consumer:198,tech:137},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:132,consumer:344,tech:992},taxRate:0.09,tariffRate:0.04,labor:26,energy:30,rawMat:30,inflation:0.06,fxRisk:0.03,storageCost:1.8,stability:0.82},
+  {id:'de',name:'Германия',macroRegion:'eu',x:0,y:0,neighbors:["dk","pl","cz","at","ch","fr","lu","nl","be"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:170,consumer:260,tech:240},demandGrowth:{raw:0.012,consumer:0.015,tech:0.022},basePrice:{raw:179,consumer:468,tech:1372},taxRate:0.3,tariffRate:0.04,labor:62,energy:40,rawMat:42,inflation:0.02,fxRisk:0.01,storageCost:1.8,stability:0.95},
+  {id:'gr',name:'Греция',macroRegion:'eu',x:0,y:0,neighbors:["al","mk","bg","tr"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:170,consumer:218,tech:130},demandGrowth:{raw:0.018,consumer:0.015,tech:0.028},basePrice:{raw:132,consumer:344,tech:992},taxRate:0.24,tariffRate:0.04,labor:45,energy:32,rawMat:38,inflation:0.03,fxRisk:0.02,storageCost:1.8,stability:0.88},
+  {id:'dk',name:'Дания',macroRegion:'eu',x:0,y:0,neighbors:["de"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:243,consumer:330,tech:252},demandGrowth:{raw:0.012,consumer:0.017,tech:0.022},basePrice:{raw:179,consumer:468,tech:1372},taxRate:0.24,tariffRate:0.04,labor:68,energy:38,rawMat:45,inflation:0.02,fxRisk:0.01,storageCost:1.8,stability:0.95},
+  {id:'ie',name:'Ирландия',macroRegion:'eu',x:0,y:0,neighbors:["gb"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:243,consumer:314,tech:240},demandGrowth:{raw:0.012,consumer:0.017,tech:0.022},basePrice:{raw:179,consumer:468,tech:1372},taxRate:0.125,tariffRate:0.04,labor:58,energy:34,rawMat:40,inflation:0.02,fxRisk:0.01,storageCost:1.8,stability:0.94},
+  {id:'is',name:'Исландия',macroRegion:'eu',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:243,consumer:297,tech:240},demandGrowth:{raw:0.012,consumer:0.017,tech:0.022},basePrice:{raw:179,consumer:468,tech:1372},taxRate:0.24,tariffRate:0.04,labor:68,energy:38,rawMat:45,inflation:0.02,fxRisk:0.01,storageCost:1.8,stability:0.95},
+  {id:'es',name:'Испания',macroRegion:'eu',x:0,y:0,neighbors:["pt","fr","ma"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:154,consumer:178,tech:158},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:132,consumer:344,tech:992},taxRate:0.25,tariffRate:0.04,labor:42,energy:32,rawMat:36,inflation:0.025,fxRisk:0.01,storageCost:1.8,stability:0.9},
+  {id:'it',name:'Италия',macroRegion:'eu',x:0,y:0,neighbors:["fr","ch","at","si"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:243,consumer:314,tech:240},demandGrowth:{raw:0.012,consumer:0.015,tech:0.022},basePrice:{raw:179,consumer:468,tech:1372},taxRate:0.28,tariffRate:0.04,labor:48,energy:36,rawMat:38,inflation:0.02,fxRisk:0.01,storageCost:1.8,stability:0.88},
+  {id:'xk',name:'Косово',macroRegion:'eu',x:0,y:0,neighbors:["al","mk","rs","me"],landlocked:true,infra:{port:false,rail:false,road:true,airport:true},demand:{raw:45,consumer:61,tech:37},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:108,consumer:282,tech:811},taxRate:0.27,tariffRate:0.04,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'lv',name:'Латвия',macroRegion:'eu',x:0,y:0,neighbors:["ee","ru","by","lt"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:170,consumer:208,tech:122},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:132,consumer:344,tech:992},taxRate:0.24,tariffRate:0.04,labor:45,energy:32,rawMat:38,inflation:0.03,fxRisk:0.02,storageCost:1.8,stability:0.88},
+  {id:'lt',name:'Литва',macroRegion:'eu',x:0,y:0,neighbors:["lv","by","pl","ru"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:170,consumer:188,tech:122},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:132,consumer:344,tech:992},taxRate:0.24,tariffRate:0.04,labor:45,energy:32,rawMat:38,inflation:0.03,fxRisk:0.02,storageCost:1.8,stability:0.88},
+  {id:'lu',name:'Люксембург',macroRegion:'eu',x:0,y:0,neighbors:["be","fr","de"],landlocked:true,infra:{port:false,rail:true,road:true,airport:true},demand:{raw:284,consumer:330,tech:204},demandGrowth:{raw:0.012,consumer:0.017,tech:0.022},basePrice:{raw:179,consumer:468,tech:1372},taxRate:0.24,tariffRate:0.04,labor:68,energy:38,rawMat:45,inflation:0.02,fxRisk:0.01,storageCost:1.8,stability:0.95},
+  {id:'mt',name:'Мальта',macroRegion:'eu',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:178,consumer:188,tech:130},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:132,consumer:344,tech:992},taxRate:0.24,tariffRate:0.04,labor:45,energy:32,rawMat:38,inflation:0.03,fxRisk:0.02,storageCost:1.8,stability:0.88},
+  {id:'md',name:'Молдова',macroRegion:'eu',x:0,y:0,neighbors:["ro","ua"],landlocked:true,infra:{port:false,rail:false,road:true,airport:true},demand:{raw:54,consumer:54,tech:40},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:108,consumer:282,tech:811},taxRate:0.27,tariffRate:0.04,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'nl',name:'Нидерланды',macroRegion:'eu',x:0,y:0,neighbors:["be","de"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:243,consumer:347,tech:228},demandGrowth:{raw:0.012,consumer:0.017,tech:0.022},basePrice:{raw:179,consumer:468,tech:1372},taxRate:0.26,tariffRate:0.04,labor:58,energy:34,rawMat:40,inflation:0.02,fxRisk:0.01,storageCost:1.8,stability:0.95},
+  {id:'no',name:'Норвегия',macroRegion:'eu',x:0,y:0,neighbors:["se","fi","ru"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:243,consumer:314,tech:228},demandGrowth:{raw:0.012,consumer:0.017,tech:0.022},basePrice:{raw:165,consumer:440,tech:1250},taxRate:0.22,tariffRate:0.04,labor:75,energy:18,rawMat:30,inflation:0.02,fxRisk:0.01,storageCost:1.8,stability:0.97},
+  {id:'pl',name:'Польша',macroRegion:'eu',x:0,y:0,neighbors:["de","cz","sk","ua","by","lt","ru"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:162,consumer:208,tech:151},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:132,consumer:344,tech:992},taxRate:0.19,tariffRate:0.04,labor:30,energy:30,rawMat:32,inflation:0.04,fxRisk:0.02,storageCost:1.8,stability:0.86},
+  {id:'pt',name:'Португалия',macroRegion:'eu',x:0,y:0,neighbors:["es"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:162,consumer:188,tech:151},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:132,consumer:344,tech:992},taxRate:0.24,tariffRate:0.04,labor:45,energy:32,rawMat:38,inflation:0.03,fxRisk:0.02,storageCost:1.8,stability:0.88},
+  {id:'ro',name:'Румыния',macroRegion:'eu',x:0,y:0,neighbors:["ua","md","bg","rs","hu"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:178,consumer:188,tech:122},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:132,consumer:344,tech:992},taxRate:0.16,tariffRate:0.04,labor:24,energy:28,rawMat:28,inflation:0.06,fxRisk:0.02,storageCost:1.8,stability:0.82},
+  {id:'mk',name:'Северная Македония',macroRegion:'eu',x:0,y:0,neighbors:["al","rs","bg","gr","xk"],landlocked:true,infra:{port:false,rail:false,road:true,airport:true},demand:{raw:99,consumer:110,tech:72},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:120,consumer:313,tech:902},taxRate:0.25,tariffRate:0.04,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'rs',name:'Сербия',macroRegion:'eu',x:0,y:0,neighbors:["hu","ro","bg","mk","xk","me","ba","hr"],landlocked:true,infra:{port:false,rail:true,road:true,airport:true},demand:{raw:99,consumer:99,tech:68},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:120,consumer:313,tech:902},taxRate:0.25,tariffRate:0.04,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'sk',name:'Словакия',macroRegion:'eu',x:0,y:0,neighbors:["cz","pl","ua","hu","at"],landlocked:true,infra:{port:false,rail:true,road:true,airport:true},demand:{raw:146,consumer:198,tech:130},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:132,consumer:344,tech:992},taxRate:0.24,tariffRate:0.04,labor:45,energy:32,rawMat:38,inflation:0.03,fxRisk:0.02,storageCost:1.8,stability:0.88},
+  {id:'si',name:'Словения',macroRegion:'eu',x:0,y:0,neighbors:["at","hu","hr","it"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:146,consumer:178,tech:130},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:132,consumer:344,tech:992},taxRate:0.24,tariffRate:0.04,labor:45,energy:32,rawMat:38,inflation:0.03,fxRisk:0.02,storageCost:1.8,stability:0.88},
+  {id:'ua',name:'Украина',macroRegion:'eu',x:0,y:0,neighbors:["by","ru","pl","sk","hu","ro","md"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:90,consumer:110,tech:80},demandGrowth:{raw:0.022,consumer:0.015,tech:0.032},basePrice:{raw:120,consumer:313,tech:902},taxRate:0.18,tariffRate:0.08,labor:18,energy:22,rawMat:20,inflation:0.12,fxRisk:0.12,storageCost:1.3,stability:0.55},
+  {id:'fo',name:'Фарерские острова',macroRegion:'eu',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:108,consumer:282,tech:811},taxRate:0.27,tariffRate:0.04,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'fi',name:'Финляндия',macroRegion:'eu',x:0,y:0,neighbors:["ru","se","no"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:270,consumer:297,tech:204},demandGrowth:{raw:0.012,consumer:0.017,tech:0.022},basePrice:{raw:179,consumer:468,tech:1372},taxRate:0.24,tariffRate:0.04,labor:68,energy:38,rawMat:45,inflation:0.02,fxRisk:0.01,storageCost:1.8,stability:0.95},
+  {id:'fr',name:'Франция',macroRegion:'eu',x:0,y:0,neighbors:["be","lu","de","ch","it","es"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:140,consumer:230,tech:190},demandGrowth:{raw:0.012,consumer:0.017,tech:0.022},basePrice:{raw:179,consumer:468,tech:1372},taxRate:0.25,tariffRate:0.04,labor:58,energy:34,rawMat:40,inflation:0.02,fxRisk:0.01,storageCost:1.8,stability:0.92},
+  {id:'hr',name:'Хорватия',macroRegion:'eu',x:0,y:0,neighbors:["si","hu","rs","ba","me"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:178,consumer:218,tech:137},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:132,consumer:344,tech:992},taxRate:0.24,tariffRate:0.04,labor:45,energy:32,rawMat:38,inflation:0.03,fxRisk:0.02,storageCost:1.8,stability:0.88},
+  {id:'me',name:'Черногория',macroRegion:'eu',x:0,y:0,neighbors:["hr","ba","rs","xk","al"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:99,consumer:105,tech:72},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:120,consumer:313,tech:902},taxRate:0.25,tariffRate:0.04,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'cz',name:'Чехия',macroRegion:'eu',x:0,y:0,neighbors:["de","pl","sk","at"],landlocked:true,infra:{port:false,rail:true,road:true,airport:true},demand:{raw:178,consumer:198,tech:144},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:132,consumer:344,tech:992},taxRate:0.21,tariffRate:0.04,labor:32,energy:30,rawMat:32,inflation:0.03,fxRisk:0.015,storageCost:1.8,stability:0.88},
+  {id:'ch',name:'Швейцария',macroRegion:'eu',x:0,y:0,neighbors:["de","at","it","fr"],landlocked:true,infra:{port:false,rail:true,road:true,airport:true},demand:{raw:297,consumer:363,tech:240},demandGrowth:{raw:0.012,consumer:0.017,tech:0.022},basePrice:{raw:165,consumer:440,tech:1250},taxRate:0.15,tariffRate:0.02,labor:82,energy:38,rawMat:48,inflation:0.01,fxRisk:0.005,storageCost:1.8,stability:0.98},
+  {id:'se',name:'Швеция',macroRegion:'eu',x:0,y:0,neighbors:["no","fi"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:243,consumer:314,tech:216},demandGrowth:{raw:0.012,consumer:0.017,tech:0.022},basePrice:{raw:179,consumer:468,tech:1372},taxRate:0.21,tariffRate:0.04,labor:62,energy:28,rawMat:38,inflation:0.02,fxRisk:0.01,storageCost:1.8,stability:0.96},
+  {id:'ee',name:'Эстония',macroRegion:'eu',x:0,y:0,neighbors:["ru","lv"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:154,consumer:188,tech:158},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:132,consumer:344,tech:992},taxRate:0.24,tariffRate:0.04,labor:45,energy:32,rawMat:38,inflation:0.03,fxRisk:0.02,storageCost:1.8,stability:0.88},
+  {id:'az',name:'Азербайджан',macroRegion:'as',x:0,y:0,neighbors:["ru","ge","am","ir","tr"],landlocked:true,infra:{port:false,rail:true,road:true,airport:true},demand:{raw:100,consumer:110,tech:81},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:106,consumer:276,tech:810},taxRate:0.25,tariffRate:0.1,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'am',name:'Армения',macroRegion:'as',x:0,y:0,neighbors:["ge","az","ir","tr"],landlocked:true,infra:{port:false,rail:true,road:true,airport:true},demand:{raw:100,consumer:121,tech:81},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:106,consumer:276,tech:810},taxRate:0.25,tariffRate:0.1,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'af',name:'Афганистан',macroRegion:'as',x:0,y:0,neighbors:["ir","tm","uz","tj","cn","pk"],landlocked:true,infra:{port:false,rail:false,road:true,airport:true},demand:{raw:30,consumer:33,tech:24},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:74,consumer:192,tech:563},taxRate:0.3,tariffRate:0.1,labor:12,energy:22,rawMat:18,inflation:0.1,fxRisk:0.1,storageCost:1,stability:0.58},
+  {id:'bd',name:'Бангладеш',macroRegion:'as',x:0,y:0,neighbors:["in","mm"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:126,consumer:119,tech:103},demandGrowth:{raw:0.035,consumer:0.04,tech:0.045},basePrice:{raw:105,consumer:260,tech:820},taxRate:0.27,tariffRate:0.14,labor:8,energy:24,rawMat:18,inflation:0.08,fxRisk:0.07,storageCost:1.3,stability:0.65},
+  {id:'bh',name:'Бахрейн',macroRegion:'as',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:189,consumer:218,tech:154},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:116,consumer:304,tech:891},taxRate:0.24,tariffRate:0.06,labor:45,energy:32,rawMat:38,inflation:0.03,fxRisk:0.02,storageCost:1.8,stability:0.88},
+  {id:'bn',name:'Бруней',macroRegion:'as',x:0,y:0,neighbors:["my"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:189,consumer:178,tech:154},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:116,consumer:304,tech:891},taxRate:0.24,tariffRate:0.06,labor:45,energy:32,rawMat:38,inflation:0.03,fxRisk:0.02,storageCost:1.8,stability:0.88},
+  {id:'bt',name:'Бутан',macroRegion:'as',x:0,y:0,neighbors:["cn","in"],landlocked:true,infra:{port:false,rail:false,road:true,airport:false},demand:{raw:105,consumer:105,tech:86},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:106,consumer:276,tech:810},taxRate:0.25,tariffRate:0.1,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'vn',name:'Вьетнам',macroRegion:'as',x:0,y:0,neighbors:["cn","la","kh"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:137,consumer:129,tech:123},demandGrowth:{raw:0.035,consumer:0.04,tech:0.045},basePrice:{raw:106,consumer:276,tech:810},taxRate:0.2,tariffRate:0.08,labor:12,energy:24,rawMat:22,inflation:0.04,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'ge',name:'Грузия',macroRegion:'as',x:0,y:0,neighbors:["ru","tr","am","az"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:105,consumer:105,tech:81},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:106,consumer:276,tech:810},taxRate:0.25,tariffRate:0.1,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'il',name:'Израиль',macroRegion:'as',x:0,y:0,neighbors:["lb","sy","jo","eg","ps"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:270,consumer:347,tech:270},demandGrowth:{raw:0.012,consumer:0.017,tech:0.022},basePrice:{raw:158,consumer:413,tech:1232},taxRate:0.23,tariffRate:0.05,labor:55,energy:34,rawMat:40,inflation:0.03,fxRisk:0.02,storageCost:1.8,stability:0.82},
+  {id:'in',name:'Индия',macroRegion:'as',x:0,y:0,neighbors:["pk","cn","np","bt","bd","mm"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:260,consumer:340,tech:220},demandGrowth:{raw:0.035,consumer:0.04,tech:0.045},basePrice:{raw:116,consumer:304,tech:891},taxRate:0.28,tariffRate:0.12,labor:14,energy:26,rawMat:24,inflation:0.05,fxRisk:0.04,storageCost:1.8,stability:0.8},
+  {id:'id',name:'Индонезия',macroRegion:'as',x:0,y:0,neighbors:["my","pg","tl"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:160,consumer:200,tech:120},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:116,consumer:304,tech:891},taxRate:0.22,tariffRate:0.08,labor:14,energy:24,rawMat:24,inflation:0.04,fxRisk:0.04,storageCost:1.8,stability:0.78},
+  {id:'jo',name:'Иордания',macroRegion:'as',x:0,y:0,neighbors:["sy","iq","sa","ps","il"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:95,consumer:105,tech:95},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:106,consumer:276,tech:810},taxRate:0.25,tariffRate:0.1,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'iq',name:'Ирак',macroRegion:'as',x:0,y:0,neighbors:["tr","ir","kw","sa","jo","sy"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:90,consumer:116,tech:90},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:106,consumer:276,tech:810},taxRate:0.15,tariffRate:0.1,labor:20,energy:8,rawMat:14,inflation:0.1,fxRisk:0.1,storageCost:1.3,stability:0.55},
+  {id:'ir',name:'Иран',macroRegion:'as',x:0,y:0,neighbors:["iq","tr","am","az","tm","af","pk"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:90,consumer:121,tech:90},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:106,consumer:276,tech:810},taxRate:0.25,tariffRate:0.15,labor:18,energy:8,rawMat:14,inflation:0.35,fxRisk:0.2,storageCost:1.3,stability:0.6},
+  {id:'ye',name:'Йемен',macroRegion:'as',x:0,y:0,neighbors:["sa","om"],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:29,consumer:31,tech:24},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:74,consumer:192,tech:563},taxRate:0.3,tariffRate:0.1,labor:12,energy:22,rawMat:18,inflation:0.1,fxRisk:0.1,storageCost:1,stability:0.58},
+  {id:'kz',name:'Казахстан',macroRegion:'as',x:0,y:0,neighbors:["ru","cn","kg","uz","tm"],landlocked:true,infra:{port:false,rail:true,road:true,airport:true},demand:{raw:100,consumer:110,tech:99},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:106,consumer:276,tech:810},taxRate:0.2,tariffRate:0.08,labor:20,energy:14,rawMat:16,inflation:0.1,fxRisk:0.1,storageCost:1.3,stability:0.7},
+  {id:'kh',name:'Камбоджа',macroRegion:'as',x:0,y:0,neighbors:["th","la","vn"],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:55,consumer:67,tech:54},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:95,consumer:248,tech:729},taxRate:0.27,tariffRate:0.1,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'qa',name:'Катар',macroRegion:'as',x:0,y:0,neighbors:["sa"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:315,consumer:330,tech:297},demandGrowth:{raw:0.012,consumer:0.017,tech:0.022},basePrice:{raw:155,consumer:420,tech:1150},taxRate:0.1,tariffRate:0.04,labor:55,energy:8,rawMat:22,inflation:0.02,fxRisk:0.01,storageCost:1.8,stability:0.9},
+  {id:'cy',name:'Кипр',macroRegion:'as',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:198,consumer:188,tech:162},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:116,consumer:304,tech:891},taxRate:0.24,tariffRate:0.06,labor:45,energy:32,rawMat:38,inflation:0.03,fxRisk:0.02,storageCost:1.8,stability:0.88},
+  {id:'kg',name:'Киргизия',macroRegion:'as',x:0,y:0,neighbors:["kz","uz","tj","cn"],landlocked:true,infra:{port:false,rail:false,road:true,airport:true},demand:{raw:55,consumer:64,tech:54},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:95,consumer:248,tech:729},taxRate:0.27,tariffRate:0.1,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'cn',name:'Китай',macroRegion:'as',x:0,y:0,neighbors:["kp","ru","mn","kz","kg","tj","af","pk","in","np","bt","mm","la","vn"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:380,consumer:480,tech:450},demandGrowth:{raw:0.012,consumer:0.017,tech:0.022},basePrice:{raw:158,consumer:413,tech:1232},taxRate:0.25,tariffRate:0.07,labor:28,energy:28,rawMat:30,inflation:0.02,fxRisk:0.02,storageCost:1.8,stability:0.88},
+  {id:'kp',name:'КНДР',macroRegion:'as',x:0,y:0,neighbors:["cn","ru","kr"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:100,consumer:110,tech:99},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:106,consumer:276,tech:810},taxRate:0.25,tariffRate:0.1,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'kw',name:'Кувейт',macroRegion:'as',x:0,y:0,neighbors:["iq","sa"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:300,consumer:363,tech:297},demandGrowth:{raw:0.012,consumer:0.017,tech:0.022},basePrice:{raw:144,consumer:375,tech:1100},taxRate:0.15,tariffRate:0.04,labor:48,energy:8,rawMat:20,inflation:0.03,fxRisk:0.01,storageCost:1.8,stability:0.86},
+  {id:'la',name:'Лаос',macroRegion:'as',x:0,y:0,neighbors:["cn","mm","th","kh","vn"],landlocked:true,infra:{port:false,rail:false,road:true,airport:true},demand:{raw:58,consumer:61,tech:42},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:95,consumer:248,tech:729},taxRate:0.27,tariffRate:0.1,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'lb',name:'Ливан',macroRegion:'as',x:0,y:0,neighbors:["sy","il"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:105,consumer:116,tech:77},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:106,consumer:276,tech:810},taxRate:0.25,tariffRate:0.1,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'my',name:'Малайзия',macroRegion:'as',x:0,y:0,neighbors:["th","id","bn"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:198,consumer:188,tech:146},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:116,consumer:304,tech:891},taxRate:0.24,tariffRate:0.06,labor:45,energy:32,rawMat:38,inflation:0.03,fxRisk:0.02,storageCost:1.8,stability:0.88},
+  {id:'mv',name:'Мальдивы',macroRegion:'as',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:110,consumer:116,tech:81},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:106,consumer:276,tech:810},taxRate:0.25,tariffRate:0.1,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'mn',name:'Монголия',macroRegion:'as',x:0,y:0,neighbors:["ru","cn"],landlocked:true,infra:{port:false,rail:true,road:true,airport:true},demand:{raw:110,consumer:99,tech:81},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:106,consumer:276,tech:810},taxRate:0.25,tariffRate:0.1,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'mm',name:'Мьянма',macroRegion:'as',x:0,y:0,neighbors:["bd","in","cn","la","th"],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:61,consumer:67,tech:45},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:95,consumer:248,tech:729},taxRate:0.27,tariffRate:0.1,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'np',name:'Непал',macroRegion:'as',x:0,y:0,neighbors:["cn","in"],landlocked:true,infra:{port:false,rail:false,road:true,airport:true},demand:{raw:50,consumer:61,tech:47},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:95,consumer:248,tech:729},taxRate:0.27,tariffRate:0.1,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'ae',name:'ОАЭ',macroRegion:'as',x:0,y:0,neighbors:["om","sa","qa"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:300,consumer:314,tech:243},demandGrowth:{raw:0.012,consumer:0.017,tech:0.022},basePrice:{raw:150,consumer:420,tech:1150},taxRate:0.09,tariffRate:0.04,labor:45,energy:12,rawMat:28,inflation:0.02,fxRisk:0.01,storageCost:1.8,stability:0.92},
+  {id:'om',name:'Оман',macroRegion:'as',x:0,y:0,neighbors:["ae","sa","ye"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:171,consumer:218,tech:162},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:116,consumer:304,tech:891},taxRate:0.24,tariffRate:0.06,labor:45,energy:32,rawMat:38,inflation:0.03,fxRisk:0.02,storageCost:1.8,stability:0.88},
+  {id:'pk',name:'Пакистан',macroRegion:'as',x:0,y:0,neighbors:["ir","af","cn","in"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:120,consumer:132,tech:113},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:105,consumer:260,tech:820},taxRate:0.29,tariffRate:0.14,labor:10,energy:22,rawMat:18,inflation:0.15,fxRisk:0.12,storageCost:1.3,stability:0.6},
+  {id:'ps',name:'Палестина',macroRegion:'as',x:0,y:0,neighbors:["il","jo","eg"],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:55,consumer:54,tech:52},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:95,consumer:248,tech:729},taxRate:0.27,tariffRate:0.1,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'ru',name:'Россия',macroRegion:'as',x:0,y:0,neighbors:["no","fi","ee","lv","lt","pl","by","ua","ge","az","kz","cn","mn","kp"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:180,consumer:170,tech:130},demandGrowth:{raw:0.018,consumer:0.015,tech:0.028},basePrice:{raw:116,consumer:304,tech:891},taxRate:0.2,tariffRate:0.08,labor:25,energy:15,rawMat:18,inflation:0.07,fxRisk:0.08,storageCost:1.8,stability:0.72},
+  {id:'sa',name:'Саудовская Аравия',macroRegion:'as',x:0,y:0,neighbors:["jo","iq","kw","qa","ae","om","ye"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:162,consumer:198,tech:146},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:116,consumer:304,tech:891},taxRate:0.2,tariffRate:0.06,labor:35,energy:10,rawMat:18,inflation:0.025,fxRisk:0.02,storageCost:1.8,stability:0.82},
+  {id:'sy',name:'Сирия',macroRegion:'as',x:0,y:0,neighbors:["tr","iq","jo","il","lb"],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:50,consumer:57,tech:45},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:95,consumer:248,tech:729},taxRate:0.27,tariffRate:0.1,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'tj',name:'Таджикистан',macroRegion:'as',x:0,y:0,neighbors:["uz","kg","cn","af"],landlocked:true,infra:{port:false,rail:false,road:true,airport:true},demand:{raw:52,consumer:57,tech:47},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:95,consumer:248,tech:729},taxRate:0.27,tariffRate:0.1,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'th',name:'Таиланд',macroRegion:'as',x:0,y:0,neighbors:["mm","la","kh","my"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:171,consumer:218,tech:154},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:116,consumer:304,tech:891},taxRate:0.2,tariffRate:0.08,labor:18,energy:28,rawMat:26,inflation:0.02,fxRisk:0.03,storageCost:1.8,stability:0.8},
+  {id:'tw',name:'Тайвань',macroRegion:'as',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:95,consumer:121,tech:86},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:106,consumer:276,tech:810},taxRate:0.25,tariffRate:0.1,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'tl',name:'Тимор-Лешти',macroRegion:'as',x:0,y:0,neighbors:["id"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:95,consumer:116,tech:86},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:106,consumer:276,tech:810},taxRate:0.25,tariffRate:0.1,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'tm',name:'Туркменистан',macroRegion:'as',x:0,y:0,neighbors:["kz","uz","af","ir"],landlocked:true,infra:{port:false,rail:true,road:true,airport:true},demand:{raw:95,consumer:121,tech:86},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:106,consumer:276,tech:810},taxRate:0.25,tariffRate:0.1,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'tr',name:'Турция',macroRegion:'as',x:0,y:0,neighbors:["gr","bg","ge","am","az","ir","iq","sy"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:143,consumer:182,tech:128},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:116,consumer:304,tech:891},taxRate:0.25,tariffRate:0.1,labor:24,energy:30,rawMat:28,inflation:0.25,fxRisk:0.12,storageCost:1.8,stability:0.7},
+  {id:'uz',name:'Узбекистан',macroRegion:'as',x:0,y:0,neighbors:["kz","kg","tj","af","tm"],landlocked:true,infra:{port:false,rail:true,road:true,airport:true},demand:{raw:55,consumer:61,tech:50},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:95,consumer:248,tech:729},taxRate:0.15,tariffRate:0.1,labor:10,energy:16,rawMat:16,inflation:0.1,fxRisk:0.1,storageCost:1,stability:0.68},
+  {id:'ph',name:'Филиппины',macroRegion:'as',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:120,consumer:145,tech:113},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:106,consumer:276,tech:810},taxRate:0.25,tariffRate:0.09,labor:14,energy:28,rawMat:24,inflation:0.05,fxRisk:0.05,storageCost:1.3,stability:0.74},
+  {id:'lk',name:'Шри-Ланка',macroRegion:'as',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:105,consumer:110,tech:77},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:106,consumer:276,tech:810},taxRate:0.25,tariffRate:0.1,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'kr',name:'Южная Корея',macroRegion:'as',x:0,y:0,neighbors:["kp"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:130,consumer:180,tech:220},demandGrowth:{raw:0.012,consumer:0.017,tech:0.022},basePrice:{raw:158,consumer:413,tech:1232},taxRate:0.25,tariffRate:0.05,labor:52,energy:34,rawMat:38,inflation:0.02,fxRisk:0.015,storageCost:1.8,stability:0.92},
+  {id:'jp',name:'Япония',macroRegion:'as',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:180,consumer:260,tech:300},demandGrowth:{raw:0.012,consumer:0.015,tech:0.022},basePrice:{raw:158,consumer:390,tech:1100},taxRate:0.3,tariffRate:0.04,labor:65,energy:38,rawMat:42,inflation:0.015,fxRisk:0.015,storageCost:1.8,stability:0.95},
+  {id:'vi',name:'Американские Виргинские острова',macroRegion:'na',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:108,consumer:282,tech:795},taxRate:0.27,tariffRate:0.05,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'ai',name:'Ангилья',macroRegion:'na',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:108,consumer:282,tech:795},taxRate:0.27,tariffRate:0.05,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'aw',name:'Аруба',macroRegion:'na',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:10,consumer:11,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:108,consumer:282,tech:795},taxRate:0.27,tariffRate:0.05,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'bs',name:'Багамы',macroRegion:'na',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:24,consumer:31,tech:24},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:132,consumer:344,tech:972},taxRate:0.24,tariffRate:0.05,labor:45,energy:32,rawMat:38,inflation:0.03,fxRisk:0.02,storageCost:2.4,stability:0.88},
+  {id:'bb',name:'Барбадос',macroRegion:'na',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:24,consumer:36,tech:24},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:132,consumer:344,tech:972},taxRate:0.24,tariffRate:0.05,labor:45,energy:32,rawMat:38,inflation:0.03,fxRisk:0.02,storageCost:2.4,stability:0.88},
+  {id:'bz',name:'Белиз',macroRegion:'na',x:0,y:0,neighbors:["mx","gt"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:84,consumer:120,tech:95},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:120,consumer:313,tech:883},taxRate:0.25,tariffRate:0.05,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'bm',name:'Бермуды',macroRegion:'na',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:10,consumer:11,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:108,consumer:282,tech:795},taxRate:0.27,tariffRate:0.05,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'vg',name:'Британские Виргинские острова',macroRegion:'na',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:10,consumer:11,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:108,consumer:282,tech:795},taxRate:0.27,tariffRate:0.05,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'ht',name:'Гаити',macroRegion:'na',x:0,y:0,neighbors:["do"],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:26,consumer:34,tech:29},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:83,consumer:218,tech:614},taxRate:0.3,tariffRate:0.05,labor:12,energy:22,rawMat:18,inflation:0.1,fxRisk:0.1,storageCost:1,stability:0.58},
+  {id:'gp',name:'Гваделупа',macroRegion:'na',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:108,consumer:282,tech:795},taxRate:0.27,tariffRate:0.05,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'gt',name:'Гватемала',macroRegion:'na',x:0,y:0,neighbors:["mx","bz","hn","sv"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:84,consumer:114,tech:90},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:120,consumer:313,tech:883},taxRate:0.25,tariffRate:0.05,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'hn',name:'Гондурас',macroRegion:'na',x:0,y:0,neighbors:["gt","sv","ni"],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:48,consumer:59,tech:52},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:108,consumer:282,tech:795},taxRate:0.27,tariffRate:0.05,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'gd',name:'Гренада',macroRegion:'na',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:108,consumer:282,tech:795},taxRate:0.27,tariffRate:0.05,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'gl',name:'Гренландия',macroRegion:'na',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:10,consumer:11,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:108,consumer:282,tech:795},taxRate:0.27,tariffRate:0.05,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'dm',name:'Доминика',macroRegion:'na',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:10,consumer:11,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:108,consumer:282,tech:795},taxRate:0.27,tariffRate:0.05,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'do',name:'Доминиканская Республика',macroRegion:'na',x:0,y:0,neighbors:["ht"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:72,consumer:114,tech:105},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:120,consumer:313,tech:883},taxRate:0.25,tariffRate:0.05,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'ky',name:'Каймановы острова',macroRegion:'na',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:108,consumer:282,tech:795},taxRate:0.27,tariffRate:0.05,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'ca',name:'Канада',macroRegion:'na',x:0,y:0,neighbors:["us"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:264,consumer:360,tech:300},demandGrowth:{raw:0.012,consumer:0.017,tech:0.022},basePrice:{raw:179,consumer:468,tech:1344},taxRate:0.26,tariffRate:0.03,labor:60,energy:20,rawMat:28,inflation:0.025,fxRisk:0.01,storageCost:1.8,stability:0.96},
+  {id:'bq',name:'Карибские Нидерланды',macroRegion:'na',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:10,consumer:11,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:108,consumer:282,tech:795},taxRate:0.27,tariffRate:0.05,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'cr',name:'Коста-Рика',macroRegion:'na',x:0,y:0,neighbors:["ni","pa"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:158,consumer:238,tech:180},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:132,consumer:344,tech:972},taxRate:0.24,tariffRate:0.05,labor:45,energy:32,rawMat:38,inflation:0.03,fxRisk:0.02,storageCost:1.8,stability:0.88},
+  {id:'cu',name:'Куба',macroRegion:'na',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:88,consumer:120,tech:100},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:120,consumer:313,tech:883},taxRate:0.25,tariffRate:0.05,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'cw',name:'Кюрасао',macroRegion:'na',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:10,consumer:11,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:108,consumer:282,tech:795},taxRate:0.27,tariffRate:0.05,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'mq',name:'Мартиника',macroRegion:'na',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:10,consumer:11,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:108,consumer:282,tech:795},taxRate:0.27,tariffRate:0.05,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'mx',name:'Мексика',macroRegion:'na',x:0,y:0,neighbors:["us","gt","bz"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:140,consumer:180,tech:120},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:132,consumer:344,tech:972},taxRate:0.3,tariffRate:0.08,labor:18,energy:24,rawMat:26,inflation:0.045,fxRisk:0.05,storageCost:1.8,stability:0.78},
+  {id:'ms',name:'Монтсеррат',macroRegion:'na',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:false,airport:false},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:108,consumer:282,tech:795},taxRate:0.27,tariffRate:0.05,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'ni',name:'Никарагуа',macroRegion:'na',x:0,y:0,neighbors:["hn","cr"],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:40,consumer:59,tech:52},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:108,consumer:282,tech:795},taxRate:0.27,tariffRate:0.05,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'pa',name:'Панама',macroRegion:'na',x:0,y:0,neighbors:["cr","co"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:144,consumer:216,tech:189},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:132,consumer:344,tech:972},taxRate:0.24,tariffRate:0.05,labor:45,energy:32,rawMat:38,inflation:0.03,fxRisk:0.02,storageCost:1.8,stability:0.88},
+  {id:'pr',name:'Пуэрто-Рико',macroRegion:'na',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:10,consumer:11,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:108,consumer:282,tech:795},taxRate:0.27,tariffRate:0.05,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'sv',name:'Сальвадор',macroRegion:'na',x:0,y:0,neighbors:["gt","hn"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:72,consumer:126,tech:90},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:120,consumer:313,tech:883},taxRate:0.25,tariffRate:0.05,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'bl',name:'Сен-Бартелеми',macroRegion:'na',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:10,consumer:11,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:108,consumer:282,tech:795},taxRate:0.27,tariffRate:0.05,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'mf',name:'Сен-Мартен',macroRegion:'na',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:108,consumer:282,tech:795},taxRate:0.27,tariffRate:0.05,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'vc',name:'Сент-Винсент и Гренадины',macroRegion:'na',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:10,consumer:11,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:108,consumer:282,tech:795},taxRate:0.27,tariffRate:0.05,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'kn',name:'Сент-Китс и Невис',macroRegion:'na',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:108,consumer:282,tech:795},taxRate:0.27,tariffRate:0.05,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'lc',name:'Сент-Люсия',macroRegion:'na',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:10,consumer:11,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:108,consumer:282,tech:795},taxRate:0.27,tariffRate:0.05,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'sx',name:'Синт-Мартен',macroRegion:'na',x:0,y:0,neighbors:["mf"],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:108,consumer:282,tech:795},taxRate:0.27,tariffRate:0.05,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'us',name:'США',macroRegion:'na',x:0,y:0,neighbors:["ca","mx"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:320,consumer:520,tech:420},demandGrowth:{raw:0.012,consumer:0.017,tech:0.022},basePrice:{raw:179,consumer:360,tech:980},taxRate:0.21,tariffRate:0.03,labor:72,energy:22,rawMat:35,inflation:0.025,fxRisk:0.005,storageCost:1.8,stability:0.96},
+  {id:'tc',name:'Тёркс и Кайкос',macroRegion:'na',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:10,consumer:11,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:108,consumer:282,tech:795},taxRate:0.27,tariffRate:0.05,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'tt',name:'Тринидад и Тобаго',macroRegion:'na',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:22,consumer:32,tech:24},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:132,consumer:344,tech:972},taxRate:0.24,tariffRate:0.05,labor:45,energy:32,rawMat:38,inflation:0.03,fxRisk:0.02,storageCost:2.4,stability:0.88},
+  {id:'jm',name:'Ямайка',macroRegion:'na',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:76,consumer:132,tech:105},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:120,consumer:313,tech:883},taxRate:0.25,tariffRate:0.05,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'ag',name:'Antigua and Barbuda',macroRegion:'na',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:10,consumer:11,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:108,consumer:282,tech:795},taxRate:0.27,tariffRate:0.05,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'ar',name:'Аргентина',macroRegion:'sa',x:0,y:0,neighbors:["cl","bo","py","br","uy"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:80,consumer:77,tech:36},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:109,consumer:285,tech:874},taxRate:0.35,tariffRate:0.12,labor:24,energy:22,rawMat:22,inflation:0.8,fxRisk:0.25,storageCost:1.3,stability:0.6},
+  {id:'bo',name:'Боливия',macroRegion:'sa',x:0,y:0,neighbors:["pe","br","py","ar","cl"],landlocked:true,infra:{port:false,rail:false,road:true,airport:true},demand:{raw:46,consumer:37,tech:21},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:95,consumer:248,tech:762},taxRate:0.27,tariffRate:0.11,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'br',name:'Бразилия',macroRegion:'sa',x:0,y:0,neighbors:["fr","sr","gy","ve","co","pe","bo","py","ar","uy"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:170,consumer:200,tech:120},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:116,consumer:304,tech:931},taxRate:0.34,tariffRate:0.14,labor:22,energy:24,rawMat:22,inflation:0.05,fxRisk:0.06,storageCost:1.8,stability:0.76},
+  {id:'ve',name:'Венесуэла',macroRegion:'sa',x:0,y:0,neighbors:["co","br","gy"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:84,consumer:67,tech:42},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:106,consumer:276,tech:846},taxRate:0.25,tariffRate:0.11,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'gy',name:'Гайана',macroRegion:'sa',x:0,y:0,neighbors:["ve","br","sr"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:84,consumer:67,tech:36},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:106,consumer:276,tech:846},taxRate:0.25,tariffRate:0.11,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'co',name:'Колумбия',macroRegion:'sa',x:0,y:0,neighbors:["pa","ve","br","pe","ec"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:88,consumer:67,tech:40},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:106,consumer:276,tech:846},taxRate:0.35,tariffRate:0.1,labor:18,energy:22,rawMat:22,inflation:0.06,fxRisk:0.06,storageCost:1.3,stability:0.72},
+  {id:'py',name:'Парагвай',macroRegion:'sa',x:0,y:0,neighbors:["bo","br","ar"],landlocked:true,infra:{port:false,rail:false,road:true,airport:true},demand:{raw:80,consumer:67,tech:42},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:106,consumer:276,tech:846},taxRate:0.25,tariffRate:0.11,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'pe',name:'Перу',macroRegion:'sa',x:0,y:0,neighbors:["ec","co","br","bo","cl"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:80,consumer:67,tech:42},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:106,consumer:276,tech:846},taxRate:0.29,tariffRate:0.09,labor:18,energy:22,rawMat:20,inflation:0.04,fxRisk:0.05,storageCost:1.3,stability:0.72},
+  {id:'sr',name:'Суринам',macroRegion:'sa',x:0,y:0,neighbors:["gy","br","gf"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:72,consumer:77,tech:36},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:106,consumer:276,tech:846},taxRate:0.25,tariffRate:0.11,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'uy',name:'Уругвай',macroRegion:'sa',x:0,y:0,neighbors:["br","ar"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:144,consumer:120,tech:72},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:116,consumer:304,tech:931},taxRate:0.24,tariffRate:0.11,labor:45,energy:32,rawMat:38,inflation:0.03,fxRisk:0.02,storageCost:1.8,stability:0.88},
+  {id:'fk',name:'Фолклендские острова',macroRegion:'sa',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:95,consumer:248,tech:762},taxRate:0.27,tariffRate:0.11,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'gf',name:'Французская Гвиана',macroRegion:'sa',x:0,y:0,neighbors:["sr","br"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:84,consumer:70,tech:36},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:106,consumer:276,tech:846},taxRate:0.25,tariffRate:0.11,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'cl',name:'Чили',macroRegion:'sa',x:0,y:0,neighbors:["pe","bo","ar"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:158,consumer:132,tech:72},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:116,consumer:304,tech:931},taxRate:0.27,tariffRate:0.06,labor:30,energy:26,rawMat:20,inflation:0.04,fxRisk:0.04,storageCost:1.8,stability:0.84},
+  {id:'ec',name:'Эквадор',macroRegion:'sa',x:0,y:0,neighbors:["co","pe"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:76,consumer:77,tech:44},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:106,consumer:276,tech:846},taxRate:0.25,tariffRate:0.11,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'dz',name:'Алжир',macroRegion:'af',x:0,y:0,neighbors:["ma","eh","mr","ml","ne","ly","tn"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:63,consumer:60,tech:32},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:115,consumer:304,tech:920},taxRate:0.25,tariffRate:0.13,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'ao',name:'Ангола',macroRegion:'af',x:0,y:0,neighbors:["cg","cd","zm","na"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:70,consumer:57,tech:27},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:115,consumer:304,tech:920},taxRate:0.25,tariffRate:0.13,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'bj',name:'Бенин',macroRegion:'af',x:0,y:0,neighbors:["tg","bf","ne","ng"],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:22,consumer:17,tech:10},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:80,consumer:211,tech:640},taxRate:0.3,tariffRate:0.13,labor:12,energy:22,rawMat:18,inflation:0.1,fxRisk:0.1,storageCost:1,stability:0.58},
+  {id:'bw',name:'Ботсвана',macroRegion:'af',x:0,y:0,neighbors:["na","za","zw","zm"],landlocked:true,infra:{port:false,rail:true,road:true,airport:true},demand:{raw:74,consumer:66,tech:29},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:115,consumer:304,tech:920},taxRate:0.25,tariffRate:0.13,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'bf',name:'Буркина-Фасо',macroRegion:'af',x:0,y:0,neighbors:["ml","ne","bj","tg","gh","ci"],landlocked:true,infra:{port:false,rail:false,road:true,airport:true},demand:{raw:22,consumer:18,tech:10},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:80,consumer:211,tech:640},taxRate:0.3,tariffRate:0.13,labor:12,energy:22,rawMat:18,inflation:0.1,fxRisk:0.1,storageCost:1,stability:0.58},
+  {id:'bi',name:'Бурунди',macroRegion:'af',x:0,y:0,neighbors:["rw","tz","cd"],landlocked:true,infra:{port:false,rail:false,road:true,airport:false},demand:{raw:22,consumer:16,tech:10},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:80,consumer:211,tech:640},taxRate:0.3,tariffRate:0.13,labor:12,energy:22,rawMat:18,inflation:0.1,fxRisk:0.1,storageCost:1,stability:0.58},
+  {id:'ga',name:'Габон',macroRegion:'af',x:0,y:0,neighbors:["gq","cm","cg"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:74,consumer:60,tech:27},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:115,consumer:304,tech:920},taxRate:0.25,tariffRate:0.13,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'gm',name:'Гамбия',macroRegion:'af',x:0,y:0,neighbors:["sn"],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:22,consumer:20,tech:10},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:80,consumer:211,tech:640},taxRate:0.3,tariffRate:0.13,labor:12,energy:22,rawMat:18,inflation:0.1,fxRisk:0.1,storageCost:1,stability:0.58},
+  {id:'gh',name:'Гана',macroRegion:'af',x:0,y:0,neighbors:["ci","bf","tg"],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:40,consumer:36,tech:15},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:104,consumer:273,tech:828},taxRate:0.27,tariffRate:0.13,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'gn',name:'Гвинея',macroRegion:'af',x:0,y:0,neighbors:["gw","sn","ml","ci","lr","sl"],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:22,consumer:16,tech:10},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:80,consumer:211,tech:640},taxRate:0.3,tariffRate:0.13,labor:12,energy:22,rawMat:18,inflation:0.1,fxRisk:0.1,storageCost:1,stability:0.58},
+  {id:'gw',name:'Гвинея-Бисау',macroRegion:'af',x:0,y:0,neighbors:["sn","gn"],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:22,consumer:20,tech:10},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:80,consumer:211,tech:640},taxRate:0.3,tariffRate:0.13,labor:12,energy:22,rawMat:18,inflation:0.1,fxRisk:0.1,storageCost:1,stability:0.58},
+  {id:'dj',name:'Джибути',macroRegion:'af',x:0,y:0,neighbors:["er","et","so"],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:35,consumer:31,tech:17},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:104,consumer:273,tech:828},taxRate:0.27,tariffRate:0.13,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'cd',name:'ДР Конго',macroRegion:'af',x:0,y:0,neighbors:["cg","cf","ss","ug","rw","bi","tz","zm","ao"],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:23,consumer:16,tech:10},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:80,consumer:211,tech:640},taxRate:0.3,tariffRate:0.13,labor:12,energy:22,rawMat:18,inflation:0.1,fxRisk:0.1,storageCost:1,stability:0.58},
+  {id:'eg',name:'Египет',macroRegion:'af',x:0,y:0,neighbors:["ly","sd","il","ps"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:86,consumer:82,tech:43},demandGrowth:{raw:0.022,consumer:0.03,tech:0.035},basePrice:{raw:115,consumer:304,tech:920},taxRate:0.22,tariffRate:0.14,labor:14,energy:18,rawMat:20,inflation:0.2,fxRisk:0.12,storageCost:1.3,stability:0.65},
+  {id:'zm',name:'Замбия',macroRegion:'af',x:0,y:0,neighbors:["cd","tz","mw","mz","zw","bw","na","ao"],landlocked:true,infra:{port:false,rail:false,road:true,airport:true},demand:{raw:39,consumer:36,tech:16},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:104,consumer:273,tech:828},taxRate:0.27,tariffRate:0.13,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'eh',name:'Западная Сахара',macroRegion:'af',x:0,y:0,neighbors:["ma","mr","dz"],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:37,consumer:36,tech:18},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:104,consumer:273,tech:828},taxRate:0.27,tariffRate:0.13,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'zw',name:'Зимбабве',macroRegion:'af',x:0,y:0,neighbors:["za","bw","zm","mz"],landlocked:true,infra:{port:false,rail:false,road:true,airport:true},demand:{raw:21,consumer:20,tech:10},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:80,consumer:211,tech:640},taxRate:0.3,tariffRate:0.13,labor:12,energy:22,rawMat:18,inflation:0.1,fxRisk:0.1,storageCost:1,stability:0.58},
+  {id:'cv',name:'Кабо-Верде',macroRegion:'af',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:104,consumer:273,tech:828},taxRate:0.27,tariffRate:0.13,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'cm',name:'Камерун',macroRegion:'af',x:0,y:0,neighbors:["ng","td","cf","cg","ga","gq"],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:42,consumer:36,tech:17},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:104,consumer:273,tech:828},taxRate:0.27,tariffRate:0.13,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'ic',name:'Канарские острова',macroRegion:'af',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:104,consumer:273,tech:828},taxRate:0.27,tariffRate:0.13,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'ke',name:'Кения',macroRegion:'af',x:0,y:0,neighbors:["ss","et","so","tz","ug"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:39,consumer:31,tech:18},demandGrowth:{raw:0.035,consumer:0.04,tech:0.045},basePrice:{raw:104,consumer:273,tech:828},taxRate:0.3,tariffRate:0.12,labor:10,energy:24,rawMat:18,inflation:0.07,fxRisk:0.08,storageCost:1,stability:0.68},
+  {id:'km',name:'Коморы',macroRegion:'af',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:false,airport:false},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:104,consumer:273,tech:828},taxRate:0.27,tariffRate:0.13,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'ci',name:'Кот-д’Ивуар',macroRegion:'af',x:0,y:0,neighbors:["lr","gn","ml","bf","gh"],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:42,consumer:30,tech:17},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:104,consumer:273,tech:828},taxRate:0.27,tariffRate:0.13,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'ls',name:'Лесото',macroRegion:'af',x:0,y:0,neighbors:["za"],landlocked:true,infra:{port:false,rail:false,road:true,airport:false},demand:{raw:40,consumer:30,tech:14},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:104,consumer:273,tech:828},taxRate:0.27,tariffRate:0.13,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'lr',name:'Либерия',macroRegion:'af',x:0,y:0,neighbors:["sl","gn","ci"],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:22,consumer:20,tech:10},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:80,consumer:211,tech:640},taxRate:0.3,tariffRate:0.13,labor:12,energy:22,rawMat:18,inflation:0.1,fxRisk:0.1,storageCost:1,stability:0.58},
+  {id:'ly',name:'Ливия',macroRegion:'af',x:0,y:0,neighbors:["tn","dz","ne","td","sd","eg"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:74,consumer:57,tech:26},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:115,consumer:304,tech:920},taxRate:0.25,tariffRate:0.13,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'mu',name:'Маврикий',macroRegion:'af',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:22,consumer:17,tech:8},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:127,consumer:334,tech:1012},taxRate:0.24,tariffRate:0.13,labor:45,energy:32,rawMat:38,inflation:0.03,fxRisk:0.02,storageCost:2.4,stability:0.88},
+  {id:'mr',name:'Мавритания',macroRegion:'af',x:0,y:0,neighbors:["eh","dz","ml","sn"],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:42,consumer:36,tech:15},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:104,consumer:273,tech:828},taxRate:0.27,tariffRate:0.13,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'mg',name:'Мадагаскар',macroRegion:'af',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:23,consumer:19,tech:10},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:80,consumer:211,tech:640},taxRate:0.3,tariffRate:0.13,labor:12,energy:22,rawMat:18,inflation:0.1,fxRisk:0.1,storageCost:1,stability:0.58},
+  {id:'yt',name:'Майотта',macroRegion:'af',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:104,consumer:273,tech:828},taxRate:0.27,tariffRate:0.13,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'mw',name:'Малави',macroRegion:'af',x:0,y:0,neighbors:["tz","mz","zm"],landlocked:true,infra:{port:false,rail:false,road:true,airport:true},demand:{raw:23,consumer:20,tech:10},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:80,consumer:211,tech:640},taxRate:0.3,tariffRate:0.13,labor:12,energy:22,rawMat:18,inflation:0.1,fxRisk:0.1,storageCost:1,stability:0.58},
+  {id:'ml',name:'Мали',macroRegion:'af',x:0,y:0,neighbors:["dz","ne","bf","ci","gn","sn","mr"],landlocked:true,infra:{port:false,rail:false,road:true,airport:true},demand:{raw:23,consumer:19,tech:10},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:80,consumer:211,tech:640},taxRate:0.3,tariffRate:0.13,labor:12,energy:22,rawMat:18,inflation:0.1,fxRisk:0.1,storageCost:1,stability:0.58},
+  {id:'ma',name:'Марокко',macroRegion:'af',x:0,y:0,neighbors:["dz","eh","es"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:77,consumer:60,tech:27},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:115,consumer:304,tech:920},taxRate:0.25,tariffRate:0.13,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'mz',name:'Мозамбик',macroRegion:'af',x:0,y:0,neighbors:["tz","mw","zm","zw","za","sz"],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:23,consumer:18,tech:10},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:105,consumer:260,tech:820},taxRate:0.3,tariffRate:0.13,labor:12,energy:22,rawMat:18,inflation:0.1,fxRisk:0.1,storageCost:1,stability:0.58},
+  {id:'na',name:'Намибия',macroRegion:'af',x:0,y:0,neighbors:["ao","zm","bw","za"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:63,consumer:60,tech:29},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:115,consumer:304,tech:920},taxRate:0.25,tariffRate:0.13,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'ne',name:'Нигер',macroRegion:'af',x:0,y:0,neighbors:["ly","td","ng","bj","bf","ml","dz"],landlocked:true,infra:{port:false,rail:false,road:true,airport:true},demand:{raw:19,consumer:17,tech:10},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:80,consumer:211,tech:640},taxRate:0.3,tariffRate:0.13,labor:12,energy:22,rawMat:18,inflation:0.1,fxRisk:0.1,storageCost:1,stability:0.58},
+  {id:'ng',name:'Нигерия',macroRegion:'af',x:0,y:0,neighbors:["bj","ne","td","cm"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:88,consumer:88,tech:40},demandGrowth:{raw:0.035,consumer:0.04,tech:0.045},basePrice:{raw:105,consumer:260,tech:820},taxRate:0.3,tariffRate:0.12,labor:12,energy:18,rawMat:16,inflation:0.18,fxRisk:0.15,storageCost:1.3,stability:0.6},
+  {id:'cg',name:'Республика Конго',macroRegion:'af',x:0,y:0,neighbors:["ga","cm","cf","cd","ao"],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:42,consumer:35,tech:17},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:104,consumer:273,tech:828},taxRate:0.27,tariffRate:0.13,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'re',name:'Реюньон',macroRegion:'af',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:104,consumer:273,tech:828},taxRate:0.27,tariffRate:0.13,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'rw',name:'Руанда',macroRegion:'af',x:0,y:0,neighbors:["ug","tz","bi","cd"],landlocked:true,infra:{port:false,rail:false,road:true,airport:true},demand:{raw:42,consumer:36,tech:14},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:104,consumer:273,tech:828},taxRate:0.27,tariffRate:0.13,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'st',name:'Сан-Томе и Принсипи',macroRegion:'af',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:104,consumer:273,tech:828},taxRate:0.27,tariffRate:0.13,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'sc',name:'Сейшелы',macroRegion:'af',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:104,consumer:273,tech:828},taxRate:0.27,tariffRate:0.13,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'sn',name:'Сенегал',macroRegion:'af',x:0,y:0,neighbors:["mr","ml","gn","gw","gm"],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:35,consumer:30,tech:15},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:104,consumer:273,tech:828},taxRate:0.27,tariffRate:0.13,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'so',name:'Сомали',macroRegion:'af',x:0,y:0,neighbors:["dj","et","ke"],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:19,consumer:17,tech:10},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:80,consumer:211,tech:640},taxRate:0.3,tariffRate:0.13,labor:12,energy:22,rawMat:18,inflation:0.1,fxRisk:0.1,storageCost:1,stability:0.58},
+  {id:'sd',name:'Судан',macroRegion:'af',x:0,y:0,neighbors:["eg","ly","td","cf","ss","et","er"],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:35,consumer:30,tech:15},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:104,consumer:273,tech:828},taxRate:0.27,tariffRate:0.13,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'sl',name:'Сьерра-Леоне',macroRegion:'af',x:0,y:0,neighbors:["gn","lr"],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:19,consumer:19,tech:10},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:80,consumer:211,tech:640},taxRate:0.3,tariffRate:0.13,labor:12,energy:22,rawMat:18,inflation:0.1,fxRisk:0.1,storageCost:1,stability:0.58},
+  {id:'tz',name:'Танзания',macroRegion:'af',x:0,y:0,neighbors:["ke","ug","rw","bi","cd","zm","mw","mz"],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:37,consumer:33,tech:16},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:104,consumer:273,tech:828},taxRate:0.27,tariffRate:0.13,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'tg',name:'Того',macroRegion:'af',x:0,y:0,neighbors:["gh","bf","bj"],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:20,consumer:19,tech:10},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:80,consumer:211,tech:640},taxRate:0.3,tariffRate:0.13,labor:12,energy:22,rawMat:18,inflation:0.1,fxRisk:0.1,storageCost:1,stability:0.58},
+  {id:'tn',name:'Тунис',macroRegion:'af',x:0,y:0,neighbors:["dz","ly"],landlocked:false,infra:{port:true,rail:false,road:true,airport:true},demand:{raw:37,consumer:30,tech:16},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:104,consumer:273,tech:828},taxRate:0.27,tariffRate:0.13,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'ug',name:'Уганда',macroRegion:'af',x:0,y:0,neighbors:["ss","ke","tz","rw","cd"],landlocked:true,infra:{port:false,rail:false,road:true,airport:true},demand:{raw:39,consumer:35,tech:17},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:104,consumer:273,tech:828},taxRate:0.27,tariffRate:0.13,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'cf',name:'ЦАР',macroRegion:'af',x:0,y:0,neighbors:["td","sd","ss","cd","cg","cm"],landlocked:true,infra:{port:false,rail:false,road:false,airport:true},demand:{raw:23,consumer:18,tech:10},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:80,consumer:211,tech:640},taxRate:0.3,tariffRate:0.13,labor:12,energy:22,rawMat:18,inflation:0.1,fxRisk:0.1,storageCost:1,stability:0.58},
+  {id:'td',name:'Чад',macroRegion:'af',x:0,y:0,neighbors:["ly","sd","cf","cm","ng","ne"],landlocked:true,infra:{port:false,rail:false,road:false,airport:true},demand:{raw:20,consumer:16,tech:10},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:80,consumer:211,tech:640},taxRate:0.3,tariffRate:0.13,labor:12,energy:22,rawMat:18,inflation:0.1,fxRisk:0.1,storageCost:1,stability:0.58},
+  {id:'gq',name:'Экваториальная Гвинея',macroRegion:'af',x:0,y:0,neighbors:["cm","ga"],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:74,consumer:63,tech:27},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:115,consumer:304,tech:920},taxRate:0.25,tariffRate:0.13,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'er',name:'Эритрея',macroRegion:'af',x:0,y:0,neighbors:["sd","et","dj"],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:20,consumer:20,tech:10},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:80,consumer:211,tech:640},taxRate:0.3,tariffRate:0.13,labor:12,energy:22,rawMat:18,inflation:0.1,fxRisk:0.1,storageCost:1,stability:0.58},
+  {id:'sz',name:'Эсватини',macroRegion:'af',x:0,y:0,neighbors:["za","mz"],landlocked:true,infra:{port:false,rail:false,road:true,airport:true},demand:{raw:63,consumer:60,tech:27},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:115,consumer:304,tech:920},taxRate:0.25,tariffRate:0.13,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:1.3,stability:0.78},
+  {id:'et',name:'Эфиопия',macroRegion:'af',x:0,y:0,neighbors:["er","dj","so","ke","ss","sd"],landlocked:true,infra:{port:false,rail:true,road:true,airport:true},demand:{raw:37,consumer:31,tech:18},demandGrowth:{raw:0.035,consumer:0.04,tech:0.045},basePrice:{raw:105,consumer:260,tech:820},taxRate:0.3,tariffRate:0.15,labor:8,energy:20,rawMat:14,inflation:0.2,fxRisk:0.15,storageCost:1,stability:0.6},
+  {id:'za',name:'ЮАР',macroRegion:'af',x:0,y:0,neighbors:["na","bw","zw","mz","sz","ls"],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:70,consumer:60,tech:29},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:115,consumer:304,tech:920},taxRate:0.27,tariffRate:0.1,labor:20,energy:26,rawMat:22,inflation:0.06,fxRisk:0.08,storageCost:1.3,stability:0.7},
+  {id:'ss',name:'Южный Судан',macroRegion:'af',x:0,y:0,neighbors:["sd","et","ke","ug","cd","cf"],landlocked:true,infra:{port:false,rail:false,road:false,airport:true},demand:{raw:19,consumer:16,tech:10},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:80,consumer:211,tech:640},taxRate:0.3,tariffRate:0.13,labor:12,energy:22,rawMat:18,inflation:0.1,fxRisk:0.1,storageCost:1,stability:0.58},
+  {id:'au',name:'Австралия',macroRegion:'oc',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:180,consumer:210,tech:149},demandGrowth:{raw:0.012,consumer:0.017,tech:0.022},basePrice:{raw:186,consumer:495,tech:1400},taxRate:0.3,tariffRate:0.04,labor:62,energy:26,rawMat:26,inflation:0.025,fxRisk:0.015,storageCost:1.8,stability:0.95},
+  {id:'as',name:'Американское Самоа',macroRegion:'oc',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:112,consumer:298,tech:828},taxRate:0.27,tariffRate:0.06,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'vu',name:'Вануату',macroRegion:'oc',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:112,consumer:298,tech:828},taxRate:0.27,tariffRate:0.06,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'gu',name:'Гуам',macroRegion:'oc',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:112,consumer:298,tech:828},taxRate:0.27,tariffRate:0.06,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'mh',name:'Маршалловы острова',macroRegion:'oc',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:112,consumer:298,tech:828},taxRate:0.27,tariffRate:0.06,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'fm',name:'Микронезия',macroRegion:'oc',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:112,consumer:298,tech:828},taxRate:0.27,tariffRate:0.06,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'nr',name:'Науру',macroRegion:'oc',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:false,airport:false},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:112,consumer:298,tech:828},taxRate:0.27,tariffRate:0.06,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'nz',name:'Новая Зеландия',macroRegion:'oc',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:true,road:true,airport:true},demand:{raw:97,consumer:126,tech:94},demandGrowth:{raw:0.018,consumer:0.023,tech:0.028},basePrice:{raw:137,consumer:364,tech:1012},taxRate:0.24,tariffRate:0.06,labor:45,energy:32,rawMat:38,inflation:0.03,fxRisk:0.02,storageCost:1.8,stability:0.88},
+  {id:'nc',name:'Новая Каледония',macroRegion:'oc',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:112,consumer:298,tech:828},taxRate:0.27,tariffRate:0.06,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'pw',name:'Палау',macroRegion:'oc',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:112,consumer:298,tech:828},taxRate:0.27,tariffRate:0.06,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'pg',name:'Папуа — Новая Гвинея',macroRegion:'oc',x:0,y:0,neighbors:["id"],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:33,consumer:40,tech:32},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:112,consumer:298,tech:828},taxRate:0.27,tariffRate:0.06,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:1,stability:0.68},
+  {id:'ws',name:'Самоа',macroRegion:'oc',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:false,airport:false},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:112,consumer:298,tech:828},taxRate:0.27,tariffRate:0.06,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'mp',name:'Северные Марианские острова',macroRegion:'oc',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:112,consumer:298,tech:828},taxRate:0.27,tariffRate:0.06,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'sb',name:'Соломоновы Острова',macroRegion:'oc',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:112,consumer:298,tech:828},taxRate:0.27,tariffRate:0.06,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'to',name:'Тонга',macroRegion:'oc',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:false,airport:false},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:112,consumer:298,tech:828},taxRate:0.27,tariffRate:0.06,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'tv',name:'Тувалу',macroRegion:'oc',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:false,airport:false},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:112,consumer:298,tech:828},taxRate:0.27,tariffRate:0.06,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
+  {id:'fj',name:'Фиджи',macroRegion:'oc',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.022,consumer:0.027,tech:0.032},basePrice:{raw:124,consumer:331,tech:920},taxRate:0.25,tariffRate:0.06,labor:28,energy:28,rawMat:28,inflation:0.05,fxRisk:0.04,storageCost:2.4,stability:0.78},
+  {id:'pf',name:'Французская Полинезия',macroRegion:'oc',x:0,y:0,neighbors:[],landlocked:false,infra:{port:true,rail:false,road:false,airport:true},demand:{raw:10,consumer:10,tech:8},demandGrowth:{raw:0.03,consumer:0.035,tech:0.04},basePrice:{raw:112,consumer:298,tech:828},taxRate:0.27,tariffRate:0.06,labor:18,energy:24,rawMat:22,inflation:0.08,fxRisk:0.07,storageCost:2.4,stability:0.68},
 ];
 
 const FACTORY = {
@@ -102,22 +287,32 @@ const CREDIT = {
 
 // ===== js/events.js =====
 const EVENT_TEMPLATES = [
-  { id:'port_strike', title:'Забастовка в портах', text:'Порты региона {region} перегружены. Морская доставка в/из региона: +{pct}% к стоимости на {dur} ход(а).',
-    kind:'logistics', effect:{ type:'seaCostMult', mult:1.5, duration:2 }, weight:1.1, scope:'region' },
-  { id:'fuel_spike', title:'Скачок цен на топливо', text:'Топливо подорожало глобально. Стоимость всех перевозок +{pct}% на {dur} ход(а).',
+  { id:'port_strike', title:'Забастовка в портах', text:'Порты страны {place} перегружены. Морская доставка в/из страны: +{pct}% к стоимости на {dur} ход(а).',
+    kind:'logistics', effect:{ type:'seaCostMult', mult:1.5, duration:2 }, weight:1.1, scope:'country' },
+  { id:'fuel_spike', title:'Скачок цен на топливо', text:'Мировые издержки перевозок выросли. Стоимость всех перевозок +{pct}% на {dur} ход(а).',
     kind:'logistics', effect:{ type:'allLogisticsMult', mult:1.25, duration:2 }, weight:1.0, scope:'global' },
-  { id:'tech_boom', title:'Бум спроса на технику', text:'Спрос на технику в регионе {region} вырос на {pct}% на {dur} ход(а).',
-    kind:'demand', effect:{ type:'demandMult', product:'tech', mult:1.35, duration:2 }, weight:0.9, scope:'region' },
-  { id:'raw_shortage', title:'Дефицит сырья', text:'Сырьё дорожает в регионе {region}: себестоимость сырья +{pct}% на {dur} ход(а).',
-    kind:'supply', effect:{ type:'rawCostMult', mult:1.3, duration:2 }, weight:0.9, scope:'region' },
-  { id:'tax_break', title:'Налоговые каникулы', text:'Регион {region} снижает налог на прибыль на {pct}% на {dur} ход(а).',
-    kind:'policy', effect:{ type:'taxMult', mult:0.6, duration:2 }, weight:0.7, scope:'region' },
-  { id:'tariff_hike', title:'Торговые пошлины', text:'Регион {region} повысил импортные пошлины на {pct}% на {dur} ход(а).',
-    kind:'policy', effect:{ type:'tariffMult', mult:1.6, duration:3 }, weight:0.9, scope:'region' },
-  { id:'quality_scandal', title:'Проверка качества', text:'Партии в регионе {region} проверяются строже: потери/штрафы +$15 за проданный юнит на {dur} ход(а).',
-    kind:'risk', effect:{ type:'sellPenalty', amount:15, duration:2 }, weight:0.6, scope:'region' },
-  { id:'local_boom', title:'Рост потребления', text:'Потребительские товары в регионе {region} пользуются спросом (+{pct}%) на {dur} ход(а).',
-    kind:'demand', effect:{ type:'demandMult', product:'consumer', mult:1.25, duration:2 }, weight:0.9, scope:'region' },
+  { id:'tech_boom', title:'Бум спроса на технику', text:'Спрос на технику в {place} вырос на {pct}% на {dur} ход(а).',
+    kind:'demand', effect:{ type:'demandMult', product:'tech', mult:1.35, duration:2 }, weight:0.9, scope:'country' },
+  { id:'raw_shortage', title:'Дефицит сырья', text:'Сырьё дорожает в {place}: себестоимость сырья +{pct}% на {dur} ход(а).',
+    kind:'supply', effect:{ type:'rawCostMult', mult:1.3, duration:2 }, weight:0.9, scope:'country' },
+  { id:'tax_break', title:'Налоговые каникулы', text:'Власти ({place}) снизили налог на прибыль на {pct}% на {dur} ход(а).',
+    kind:'policy', effect:{ type:'taxMult', mult:0.6, duration:2 }, weight:0.7, scope:'country' },
+  { id:'tariff_hike', title:'Торговые пошлины', text:'{place}: импортные пошлины выросли на {pct}% на {dur} ход(а).',
+    kind:'policy', effect:{ type:'tariffMult', mult:1.6, duration:3 }, weight:0.9, scope:'country' },
+  { id:'quality_scandal', title:'Проверка качества', text:'Партии в {place} проверяются дольше: штраф/потери +$15 за проданную единицу на {dur} ход(а).',
+    kind:'risk', effect:{ type:'sellPenalty', amount:15, duration:2 }, weight:0.6, scope:'country' },
+  { id:'local_boom', title:'Рост потребления', text:'Потребительские товары в {place} продаются активнее (+{pct}%) на {dur} ход(а).',
+    kind:'demand', effect:{ type:'demandMult', product:'consumer', mult:1.25, duration:2 }, weight:0.9, scope:'country' },
+
+  // Macro-region events
+  { id:'regional_logistics', title:'Логистический кризис', text:'Логистический кризис в регионе {place}: все перевозки внутри/в/из региона +{pct}% на {dur} ход(а).',
+    kind:'logistics', effect:{ type:'allLogisticsMult', mult:1.35, duration:2 }, weight:0.7, scope:'macroRegion' },
+  { id:'regional_boom', title:'Региональный бум потребления', text:'Бум потребления в регионе {place}: спрос на потребительские товары +{pct}% на {dur} ход(а).',
+    kind:'demand', effect:{ type:'demandMult', product:'consumer', mult:1.2, duration:2 }, weight:0.7, scope:'macroRegion' },
+  { id:'regional_tech', title:'Техно-рывок региона', text:'Инвестиции в технологии в регионе {place}: спрос на технику +{pct}% на {dur} ход(а).',
+    kind:'demand', effect:{ type:'demandMult', product:'tech', mult:1.25, duration:2 }, weight:0.55, scope:'macroRegion' },
+  { id:'regional_energy', title:'Энергетический кризис', text:'Энергетический кризис в регионе {place}: себестоимость производства +{pct}% на {dur} ход(а).',
+    kind:'supply', effect:{ type:'rawCostMult', mult:1.2, duration:2 }, weight:0.6, scope:'macroRegion' },
 ];
 
 function rollEvent(state, rng=Math.random){
@@ -128,21 +323,46 @@ function rollEvent(state, rng=Math.random){
   const industry = state.industryId || 'electronics';
   const biased = EVENT_TEMPLATES.map(t=>{
     let w = t.weight;
-    if(industry==='electronics' && (t.id==='tech_boom' || t.id==='tariff_hike' || t.id==='port_strike')) w *= 1.6;
-    if(industry==='clothing' && (t.id==='port_strike' || t.id==='local_boom' || t.id==='fuel_spike')) w *= 1.6;
-    if(industry==='coffee' && (t.id==='raw_shortage' || t.id==='quality_scandal' || t.id==='tax_break')) w *= 1.5;
+    if(industry==='electronics' && (t.id==='tech_boom' || t.id==='tariff_hike' || t.id==='port_strike' || t.id==='regional_tech')) w *= 1.6;
+    if(industry==='clothing' && (t.id==='port_strike' || t.id==='local_boom' || t.id==='fuel_spike' || t.id==='regional_boom')) w *= 1.6;
+    if(industry==='coffee' && (t.id==='raw_shortage' || t.id==='quality_scandal' || t.id==='tax_break' || t.id==='regional_energy')) w *= 1.5;
     return {...t, weight:w};
   });
   const tpl = weightedPick(biased, rng);
-  const region = tpl.scope === 'region' ? state.regions[Math.floor(rng()*state.regions.length)] : null;
+
+  let countryId = null;
+  let macroRegion = null;
+  let place = 'мир';
+
+  if(tpl.scope === 'country'){
+    // prefer countries where player has presence, else any
+    const interesting = (state.countries||[]).filter(c => (state.inventory?.[c.id] && Object.values(state.inventory[c.id]).some(v=>v>0)) || state.factories?.some(f=>f.countryId===c.id) || state.shipments?.some(s=>s.from===c.id||s.to===c.id));
+    const pool = (interesting.length && rng() < 0.75) ? interesting : state.countries;
+    const c = pool[Math.floor(rng()*pool.length)];
+    countryId = c?.id || null;
+    place = c?.name || 'мир';
+  } else if(tpl.scope === 'macroRegion'){
+    const macros = [
+      {id:'eu', name:'Европе'}, {id:'as', name:'Азии'}, {id:'na', name:'Северной Америке'},
+      {id:'sa', name:'Южной Америке'}, {id:'af', name:'Африке'}, {id:'oc', name:'Океании'}
+    ];
+    const m = macros[Math.floor(rng()*macros.length)];
+    macroRegion = m.id;
+    place = m.name;
+  } else {
+    place = 'мире';
+  }
+
   const duration = tpl.effect.duration;
   const pct = Math.round(Math.abs((tpl.effect.mult ? (tpl.effect.mult-1)*100 : (tpl.effect.amount||0)))) ;
   const ev = {
     id: tpl.id + '_' + Math.random().toString(36).slice(2,7),
     title: tpl.title,
-    text: tpl.text.replace('{region}', region?.name || '???').replace('{pct}', String(pct)).replace('{dur}', String(duration)),
+    text: tpl.text.replace('{place}', place).replace('{pct}', String(pct)).replace('{dur}', String(duration)),
     kind: tpl.kind,
-    regionId: region?.id || null,
+    scope: tpl.scope,
+    countryId,
+    macroRegion,
     effect: { ...tpl.effect },
     turnsLeft: duration,
     startedTurn: state.turn,
@@ -157,43 +377,81 @@ function weightedPick(arr, rng){
   return arr[arr.length-1];
 }
 
-function activeEventModifiers(state, regionId, context){
-  // context: {productId, mode, phase:'logistics'|'demand'|'cogs'|'tax'|'tariff'|'sell'}
+function activeEventModifiers(state, countryId, context){
+  // context: {productId, mode, phase:'logistics'|'demand'|'cogs'|'tax'|'tariff'|'sell', fromCountryId, toCountryId}
   let mods = { logisticsMult:1, demandMult:1, rawCostMult:1, taxMult:1, tariffMult:1, sellPenalty:0 };
+  const country = (state.countries||[]).find(c=>c.id===countryId);
+  const macro = country?.macroRegion || null;
   for(const ev of (state.activeEvents||[])){
     if(ev.turnsLeft<=0) continue;
-    if(ev.regionId && ev.regionId !== regionId && !(ev.effect.type==='allLogisticsMult')) continue;
     const e = ev.effect;
-    if(e.type==='allLogisticsMult' && context.phase==='logistics') mods.logisticsMult *= e.mult;
-    if(e.type==='seaCostMult' && context.phase==='logistics' && context.mode==='sea' && (!ev.regionId || ev.regionId===regionId || ev.regionId===context.fromRegionId || ev.regionId===context.toRegionId)) mods.logisticsMult *= e.mult;
-    if(e.type==='demandMult' && context.phase==='demand' && e.product===context.productId && ev.regionId===regionId) mods.demandMult *= e.mult;
-    if(e.type==='rawCostMult' && context.phase==='cogs' && ev.regionId===regionId) mods.rawCostMult *= e.mult;
-    if(e.type==='taxMult' && context.phase==='tax' && ev.regionId===regionId) mods.taxMult *= e.mult;
-    if(e.type==='tariffMult' && context.phase==='tariff' && ev.regionId===regionId) mods.tariffMult *= e.mult;
-    if(e.type==='sellPenalty' && context.phase==='sell' && ev.regionId===regionId) mods.sellPenalty += e.amount;
+    const matchesCountry = !ev.countryId || ev.countryId === countryId;
+    const matchesMacro = !ev.macroRegion || (macro && ev.macroRegion === macro);
+    const applies = ev.scope === 'global' ? true : (ev.scope === 'macroRegion' ? matchesMacro : matchesCountry);
+
+    // logistics: allow if either endpoint or country matches for country-scoped events; macro/global apply broadly
+    if(e.type==='allLogisticsMult' && context.phase==='logistics'){
+      if(ev.scope==='global' || matchesMacro || (ev.countryId && (ev.countryId===countryId || ev.countryId===context.fromCountryId || ev.countryId===context.toCountryId))) mods.logisticsMult *= e.mult;
+    }
+    if(e.type==='seaCostMult' && context.phase==='logistics' && context.mode==='sea'){
+      if(ev.scope==='global' || matchesMacro || (ev.countryId && (ev.countryId===countryId || ev.countryId===context.fromCountryId || ev.countryId===context.toCountryId))) mods.logisticsMult *= e.mult;
+    }
+    if(e.type==='demandMult' && context.phase==='demand' && e.product===context.productId && applies) mods.demandMult *= e.mult;
+    if(e.type==='rawCostMult' && context.phase==='cogs' && applies) mods.rawCostMult *= e.mult;
+    if(e.type==='taxMult' && context.phase==='tax' && applies) mods.taxMult *= e.mult;
+    if(e.type==='tariffMult' && context.phase==='tariff' && applies) mods.tariffMult *= e.mult;
+    if(e.type==='sellPenalty' && context.phase==='sell' && applies) mods.sellPenalty += e.amount;
   }
   return mods;
 }
 
 // ===== js/economy.js =====
 
-function getRegion(regions, id){ return regions.find(r=>r.id===id); }
+function getCountry(countries, id){ return countries.find(r=>r.id===id); }
 function getProduct(id){ return PRODUCTS.find(p=>p.id===id); }
 
-function getRoute(from, to){
-  if(from===to) return {from,to,distanceKm:0,landConnected:true,sea:false,local:true};
-  return ROUTES.find(r => (r.from===from && r.to===to) || (r.from===to && r.to===from)) || null;
+const EURASIA_AFRICA = new Set(['eu','as','af']);
+const AMERICAS = new Set(['na','sa']);
+
+function sameLandMass(a, b){
+  if(!a || !b) return false;
+  if(a.id === b.id) return true;
+  return (EURASIA_AFRICA.has(a.macroRegion) && EURASIA_AFRICA.has(b.macroRegion))
+      || (AMERICAS.has(a.macroRegion) && AMERICAS.has(b.macroRegion));
 }
 
-function allowedTransports(fromId, toId, regions){
-  if(fromId===toId){
-    return ['truck','rail','air'].filter(m => hasInfra(regions, fromId, m));
+function areNeighbors(aId, bId, countries){
+  const a = getCountry(countries, aId);
+  return !!a && a.neighbors.includes(bId);
+}
+
+function getRoute(from, to, countries){
+  if(from===to){
+    const c = getCountry(countries, from);
+    return {from,to,distanceKm:0,landConnected:true,sea:false,local:true,neighbor:false,fromCountry:c,toCountry:c};
   }
-  const route = getRoute(fromId,toId);
+  const a = getCountry(countries, from);
+  const b = getCountry(countries, to);
+  if(!a || !b) return null;
+  const dx = (a.x||0) - (b.x||0);
+  const dy = (a.y||0) - (b.y||0);
+  // SVG 2000x857 ~ world map. 1px ~ 20km (rough calibration).
+  const distanceKm = Math.max(120, Math.round(Math.hypot(dx,dy) * 20));
+  const neighbor = a.neighbors.includes(to);
+  const landConnected = sameLandMass(a,b);
+  const sea = !!(a.infra.port && b.infra.port && !a.landlocked && !b.landlocked);
+  return {from,to,distanceKm,landConnected,sea,local:false,neighbor,fromCountry:a,toCountry:b};
+}
+
+function allowedTransports(fromId, toId, countries){
+  if(fromId===toId){
+    return ['truck','rail','air'].filter(m => hasInfra(countries, fromId, m));
+  }
+  const route = getRoute(fromId,toId,countries);
   if(!route) return [];
   const modes = [];
   for(const [k] of Object.entries(TRANSPORT)){
-    if(!hasInfra(regions, fromId, k) || !hasInfra(regions, toId, k)) continue;
+    if(!hasInfra(countries, fromId, k) || !hasInfra(countries, toId, k)) continue;
     if(k === 'sea'){ if(route.sea) modes.push(k); }
     else if(k === 'rail' || k === 'truck'){ if(route.landConnected) modes.push(k); }
     else if(k === 'air'){ modes.push(k); }
@@ -201,81 +459,89 @@ function allowedTransports(fromId, toId, regions){
   return modes;
 }
 
-function hasInfra(regions, regionId, mode){
-  const r = getRegion(regions, regionId);
+function hasInfra(countries, countryId, mode){
+  const r = getCountry(countries, countryId);
   if(!r) return false;
   return TRANSPORT[mode].needs.every(n => r.infra[n]);
 }
 
-function calcCOGS(region, product, factoryLevel=1, wear=0, state=null){
+function calcCOGS(country, product, factoryLevel=1, wear=0, state=null){
   const wearPenalty = 1 + Math.min(FACTORY.maxWearPenalty, wear) * 0.8;
   const scale = 1 - Math.min(0.12, (factoryLevel-1)*0.02);
-  const ev = state ? activeEventModifiers(state, region.id, {phase:'cogs', productId:product.id}) : {rawCostMult:1};
-  const mats = region.rawMat * (product.bulk) * 1.0 * ev.rawCostMult;
-  const labor = region.labor * (0.6 + 0.4*product.bulk);
-  const energy = region.energy * (0.7 + 0.3*product.bulk);
+  const ev = state ? activeEventModifiers(state, country.id, {phase:'cogs', productId:product.id}) : {rawCostMult:1};
+  const mats = country.rawMat * (product.bulk) * 1.0 * ev.rawCostMult;
+  const labor = country.labor * (0.6 + 0.4*product.bulk);
+  const energy = country.energy * (0.7 + 0.3*product.bulk);
   const overhead = 18 * factoryLevel * 0.15;
   return +(((mats + labor + energy + overhead) * wearPenalty * scale).toFixed(2));
 }
 
-function calcLogisticsCost(fromId, toId, mode, units, regions, state=null){
+function calcLogisticsCost(fromId, toId, mode, units, countries, state=null){
   if(units<=0) return 0;
   if(fromId===toId){
     const t = TRANSPORT[mode] || TRANSPORT.truck;
     return +(units * t.costPer1000km * 0.15).toFixed(2);
   }
-  const route = getRoute(fromId,toId);
+  const route = getRoute(fromId,toId,countries);
   if(!route) return Infinity;
   const t = TRANSPORT[mode];
   if(!t) return Infinity;
-  const ev = state ? activeEventModifiers(state, toId, {phase:'logistics', mode, fromRegionId:fromId, toRegionId:toId}) : {logisticsMult:1};
+  const ev = state ? activeEventModifiers(state, toId, {phase:'logistics', mode, fromCountryId:fromId, toCountryId:toId}) : {logisticsMult:1};
   const distanceFactor = route.distanceKm / 1000;
   const trips = Math.ceil(units / t.capacity);
   const perTripBase = 120 * distanceFactor;
   const variable = units * t.costPer1000km * distanceFactor;
-  return +(((perTripBase * trips) + variable) * ev.logisticsMult).toFixed(2);
+  let cost = ((perTripBase * trips) + variable) * ev.logisticsMult;
+  if(route.neighbor && (mode==='truck' || mode==='rail')) cost *= 0.72;
+  return +(cost.toFixed(2));
 }
 
-function calcTariffCost(fromRegion, toRegion, product, units, cogsPerUnit, state=null){
-  if(fromRegion.id === toRegion.id) return 0;
+function calcTariffCost(fromCountry, toCountry, product, units, cogsPerUnit, state=null){
+  if(fromCountry.id === toCountry.id) return 0;
   const baseValue = cogsPerUnit * units;
-  const ev = state ? activeEventModifiers(state, toRegion.id, {phase:'tariff', productId:product.id}) : {tariffMult:1};
-  const rate = toRegion.tariffRate * product.tariffSensitivity * ev.tariffMult;
+  const ev = state ? activeEventModifiers(state, toCountry.id, {phase:'tariff', productId:product.id}) : {tariffMult:1};
+  let rate = toCountry.tariffRate * product.tariffSensitivity * ev.tariffMult;
+  // light trade facilitation for same macro region
+  if(fromCountry.macroRegion === toCountry.macroRegion) rate *= 0.7;
+  // land neighbors get a small border-trade discount
+  if(fromCountry.neighbors.includes(toCountry.id)) rate *= 0.85;
   return +(baseValue * rate).toFixed(2);
 }
 
-function calcDeliveryTurns(fromId, toId, mode){
+function calcDeliveryTurns(fromId, toId, mode, countries){
   if(fromId===toId) return 0;
-  const route = getRoute(fromId,toId);
+  const route = getRoute(fromId,toId,countries);
   if(!route) return Infinity;
   const t = TRANSPORT[mode];
   const distFactor = route.distanceKm / 6000;
-  return Math.max(0, Math.round(t.speedTurns + distFactor * (t.speedTurns + 0.5)));
+  let turns = Math.max(0, Math.round(t.speedTurns + distFactor * (t.speedTurns + 0.5)));
+  if(route.neighbor && (mode==='truck' || mode==='rail')) turns = Math.max(1, turns - 1);
+  return turns;
 }
 
 function calcDeliveryRisk(mode){ return TRANSPORT[mode]?.risk ?? 0.05; }
 
-function calcMarketPrice(region, productId, supplyUnits){
+function calcMarketPrice(country, productId, supplyUnits){
   const p = getProduct(productId);
-  const demand = region.demand[productId];
-  const base = region.basePrice[productId];
+  const demand = country.demand[productId];
+  const base = country.basePrice[productId];
   const supply = Math.max(1, supplyUnits);
   const ratio = demand / supply;
   const price = base * Math.pow(ratio, 1 / p.elasticity);
   return +clamp(price, base*0.45, base*2.2).toFixed(2);
 }
 
-function calcDemandUnits(region, productId, price, state=null){
+function calcDemandUnits(country, productId, price, state=null){
   const p = getProduct(productId);
-  const baseDemand = region.demand[productId];
-  const basePrice = region.basePrice[productId];
-  const ev = state ? activeEventModifiers(state, region.id, {phase:'demand', productId}) : {demandMult:1};
+  const baseDemand = country.demand[productId];
+  const basePrice = country.basePrice[productId];
+  const ev = state ? activeEventModifiers(state, country.id, {phase:'demand', productId}) : {demandMult:1};
   const rel = price / basePrice;
   const demand = baseDemand * Math.pow(1/rel, p.elasticity) * ev.demandMult;
   return Math.max(0, Math.round(demand));
 }
 
-function calcStorageCost(units, region){ return +(units * region.storageCost).toFixed(2); }
+function calcStorageCost(units, country){ return +(units * country.storageCost).toFixed(2); }
 function calcFactoryUpkeep(level){ return FACTORY.upkeepPerLevel * level; }
 function calcFactoryUpgradeCost(level){ return Math.round(FACTORY.buildCost * Math.pow(FACTORY.upgradeCostMult, level-1) * 0.7); }
 function calcProductionCapacity(level, wear){ return Math.max(10, Math.floor(FACTORY.baseCapacity * level * (1 - Math.min(FACTORY.maxWearPenalty, wear)))); }
@@ -300,8 +566,8 @@ function calcTurnPnL(state){
 
 function avgTaxRate(state){
   let total=0, w=0;
-  for(const reg of state.regions){
-    const sales = state.lastTurnReport.salesByRegion?.[reg.id] || 0;
+  for(const reg of state.countries){
+    const sales = state.lastTurnReport.salesByCountry?.[reg.id] || 0;
     if(sales>0){
       const ev = activeEventModifiers(state, reg.id, {phase:'tax'});
       total += reg.taxRate * ev.taxMult * sales;
@@ -309,46 +575,49 @@ function avgTaxRate(state){
     }
   }
   if(w>0) return total/w;
-  return state.regions.reduce((s,r)=>s + r.taxRate * activeEventModifiers(state,r.id,{phase:'tax'}).taxMult,0)/state.regions.length;
+  // fallback: average over countries with factories or home
+  const relevant = state.factories.length ? state.factories.map(f=>getCountry(state.countries,f.countryId)).filter(Boolean) : [getCountry(state.countries,state.homeCountryId)].filter(Boolean);
+  const base = relevant.length ? relevant : state.countries.slice(0,10);
+  return base.reduce((s,r)=>s + r.taxRate * activeEventModifiers(state,r.id,{phase:'tax'}).taxMult,0)/base.length;
 }
 
-function estimateUnitProfit(state, fromRegionId, toRegionId, productId, mode, units=1){
-  const from = getRegion(state.regions, fromRegionId);
-  const to = getRegion(state.regions, toRegionId);
+function estimateUnitProfit(state, fromCountryId, toCountryId, productId, mode, units=1){
+  const from = getCountry(state.countries, fromCountryId);
+  const to = getCountry(state.countries, toCountryId);
   const product = getProduct(productId);
   if(!from || !to || !product) return null;
-  const factory = state.factories.find(f=>f.regionId===fromRegionId);
+  const factory = state.factories.find(f=>f.countryId===fromCountryId);
   const level = factory?.level || 1;
   const wear = factory?.wear || 0;
   const cogs = calcCOGS(from, product, level, wear, state);
-  const logistics = calcLogisticsCost(fromRegionId, toRegionId, mode, units, state.regions, state) / units;
+  const logistics = calcLogisticsCost(fromCountryId, toCountryId, mode, units, state.countries, state) / units;
   const tariff = calcTariffCost(from, to, product, units, cogs, state) / units;
-  const supply = (state.marketSupply?.[toRegionId]?.[productId] || to.demand[productId]);
+  const supply = (state.marketSupply?.[toCountryId]?.[productId] || to.demand[productId]);
   const price = calcMarketPrice(to, productId, supply + units);
   const taxRate = to.taxRate * activeEventModifiers(state,to.id,{phase:'tax'}).taxMult;
   const sellPenalty = activeEventModifiers(state,to.id,{phase:'sell',productId}).sellPenalty;
   const tax = Math.max(0, (price - cogs - logistics - tariff - sellPenalty)) * taxRate;
   const profit = price - cogs - logistics - tariff - tax - sellPenalty;
   const margin = price>0 ? (profit/price) : 0;
-  const turns = calcDeliveryTurns(fromRegionId, toRegionId, mode);
+  const turns = calcDeliveryTurns(fromCountryId, toCountryId, mode, state.countries);
   const risk = calcDeliveryRisk(mode);
   return { price:+price.toFixed(2), cogs:+cogs.toFixed(2), logistics:+logistics.toFixed(2), tariff:+tariff.toFixed(2), tax:+tax.toFixed(2), profit:+profit.toFixed(2), margin, turns, risk };
 }
 
-function regionMarketShare(state, regionId){
-  const rep = (state.lastTurnReport && Object.keys(state.lastTurnReport.salesByRegion||{}).length>0) ? state.lastTurnReport : (state.lastFinishedReport || state.lastTurnReport || {});
-  const soldByPlayer = rep.playerSoldByRegion?.[regionId] || 0;
-  const total = rep.totalSoldByRegion?.[regionId] || 0;
+function countryMarketShare(state, countryId){
+  const rep = (state.lastTurnReport && Object.keys(state.lastTurnReport.salesByCountry||{}).length>0) ? state.lastTurnReport : (state.lastFinishedReport || state.lastTurnReport || {});
+  const soldByPlayer = rep.playerSoldByCountry?.[countryId] || 0;
+  const total = rep.totalSoldByCountry?.[countryId] || 0;
   if(total<=0) return 0;
   return soldByPlayer/total;
 }
 
 function globalMarketShare(state){
-  const rep = (state.lastTurnReport && Object.keys(state.lastTurnReport.salesByRegion||{}).length>0) ? state.lastTurnReport : (state.lastFinishedReport || state.lastTurnReport || {});
+  const rep = (state.lastTurnReport && Object.keys(state.lastTurnReport.salesByCountry||{}).length>0) ? state.lastTurnReport : (state.lastFinishedReport || state.lastTurnReport || {});
   let p=0,t=0;
-  for(const reg of state.regions){
-    p += rep.playerSoldByRegion?.[reg.id] || 0;
-    t += rep.totalSoldByRegion?.[reg.id] || 0;
+  for(const c of state.countries){
+    p += rep.playerSoldByCountry?.[c.id] || 0;
+    t += rep.totalSoldByCountry?.[c.id] || 0;
   }
   return t>0 ? p/t : 0;
 }
@@ -362,15 +631,16 @@ function netWorth(state){
 
 function inventoryUnitsValue(state){
   let sum=0;
-  for(const reg of state.regions){
-    const inv = state.inventory[reg.id] || {};
+  for(const c of state.countries){
+    const inv = state.inventory[c.id];
+    if(!inv) continue;
     for(const p of PRODUCTS){
       const qty = inv[p.id] || 0;
-      sum += qty * reg.basePrice[p.id] * 0.7;
+      if(qty) sum += qty * c.basePrice[p.id] * 0.7;
     }
   }
   for(const sh of state.shipments){
-    const to = getRegion(state.regions, sh.to);
+    const to = getCountry(state.countries, sh.to);
     const p = getProduct(sh.productId);
     if(to && p) sum += sh.units * to.basePrice[p.id] * 0.7;
   }
@@ -381,25 +651,25 @@ function inventoryUnitsValue(state){
 
 function deepClone(obj){ return JSON.parse(JSON.stringify(obj)); }
 
-function createInitialState(homeRegionId, industryId){
-  const regions = deepClone(REGIONS);
+function createInitialState(homeCountryId, industryId){
+  const countries = deepClone(COUNTRIES);
   const industry = INDUSTRIES.find(i=>i.id===industryId) || INDUSTRIES[0];
   const startCash = industry.startCash;
   const state = {
     turn: 1, year: GAME.startYear, quarter: GAME.startQuarter,
     cash: startCash,
-    homeRegionId,
+    homeCountryId,
     industryId: industry.id,
-    regions,
+    countries,
     factories: [],
     inventory: {},
     shipments: [],
-    competitors: createCompetitors(regions),
+    competitors: createCompetitors(countries),
     marketSupply: {},
     lastTurnReport: emptyReport(),
     history: [],
     log: [],
-    selectedRegionId: homeRegionId,
+    selectedCountryId: homeCountryId,
     gameOver: null,
     activeEvents: [],
     pendingEvent: null,
@@ -407,35 +677,57 @@ function createInitialState(homeRegionId, industryId){
     insolventTurns: 0,
     _turnProduced: {},
   };
-  for(const r of regions){
-    state.inventory[r.id] = {};
-    for(const p of PRODUCTS) state.inventory[r.id][p.id] = 0;
+  for(const c of countries){
+    state.inventory[c.id] = { raw:0, consumer:0, tech:0 };
   }
   const factoryCost = industry.factoryCost;
-  state.factories.push({ regionId: homeRegionId, level: 1, wear: 0 });
+  state.factories.push({ countryId: homeCountryId, level: 1, wear: 0 });
   state.cash -= factoryCost; // first factory bought
   recomputeMarketSupply(state);
-  addLog(state, `Компания "${industry.name}" основана в регионе ${getRegion(regions, homeRegionId).name}.`, 'good');
+  addLog(state, `Компания "${industry.name}" основана в стране ${getCountry(countries, homeCountryId).name}.`, 'good');
   addLog(state, `Стартовый капитал: $${fmt(startCash)}. Первая фабрика построена (-$${fmt(factoryCost)}).`, 'info');
-  addLog(state, `Единица товара = 100 кг. Ход = квартал.`, 'info');
+  addLog(state, `Единица товара = 100 кг. Ход = квартал. Кликните по любой стране на карте для торговли.`, 'info');
   return state;
 }
 
-function createCompetitors(regions){
-  return [
-    { id:'nova', name:'NovaTrade', aggression:0.35, share:{ eu:0.25, as:0.20, na:0.30, sa:0.15, af:0.10, oc:0.20 } },
-    { id:'orion', name:'Orion Logistics', aggression:0.25, share:{ eu:0.20, as:0.25, na:0.15, sa:0.20, af:0.15, oc:0.15 } },
+function createCompetitors(countries){
+  const specs = [
+    { id:'nova',  name:'NovaTrade',        focus:'all',  aggression:0.34 },
+    { id:'orion', name:'Orion Logistics',  focus:'na_eu',aggression:0.28 },
+    { id:'atlas', name:'Atlas Heavy',      focus:'raw',  aggression:0.26 },
+    { id:'silk',  name:'SilkWay Corp',     focus:'as',   aggression:0.30 },
   ];
+  return specs.map(s=>{
+    const share = {};
+    for(const c of countries){
+      let base = 0.10;
+      if(s.focus==='as' && c.macroRegion==='as') base = 0.22;
+      if(s.focus==='na_eu' && (c.macroRegion==='na' || c.macroRegion==='eu')) base = 0.20;
+      if(s.focus==='raw' && (c.macroRegion==='af' || c.macroRegion==='sa')) base = 0.20;
+      if(s.focus==='all') base = 0.12;
+      // bigger/richer markets attract more competitor presence
+      const marketSize = (c.demand.raw + c.demand.consumer + c.demand.tech) / 600;
+      const v = base * (0.75 + Math.min(0.7, marketSize*0.25));
+      share[c.id] = +clamp(v + (hashFloat(s.id+c.id)-0.5)*0.04, 0.04, 0.32).toFixed(3);
+    }
+    return { id:s.id, name:s.name, aggression:s.aggression, focus:s.focus, share };
+  });
+}
+
+function hashFloat(str){
+  let h = 2166136261;
+  for(let i=0;i<str.length;i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return ((h>>>0) % 1000) / 1000;
 }
 
 function emptyReport(){
   return { revenue:0,cogs:0,logistics:0,tariffs:0,storage:0,upkeep:0,interest:0,other:0,net:0,tax:0,
-    salesByRegion:{}, playerSoldByRegion:{}, totalSoldByRegion:{}, details:[] };
+    salesByCountry:{}, playerSoldByCountry:{}, totalSoldByCountry:{}, details:[] };
 }
 
 function addLog(state, text, type='info'){
   state.log.unshift({ turn: state.turn, text, type, ts: Date.now() });
-  if(state.log.length>120) state.log.length=120;
+  if(state.log.length>160) state.log.length=160;
 }
 
 function industryFactoryCost(state){
@@ -443,26 +735,26 @@ function industryFactoryCost(state){
   return ind.factoryCost;
 }
 
-function buildFactory(state, regionId){
+function buildFactory(state, countryId){
   if(state.gameOver) return {ok:false, msg:'Игра завершена.'};
-  if(state.factories.find(f=>f.regionId===regionId)) return {ok:false, msg:'В этом регионе уже есть фабрика.'};
+  if(state.factories.find(f=>f.countryId===countryId)) return {ok:false, msg:'В этой стране уже есть фабрика.'};
   const cost = industryFactoryCost(state);
   if(state.cash < cost) return {ok:false, msg:'Недостаточно денег для строительства.'};
   state.cash -= cost;
-  state.factories.push({regionId, level:1, wear:0});
-  addLog(state, `Построена фабрика в регионе ${getRegion(state.regions,regionId).name} (-$${fmt(cost)}).`, 'info');
+  state.factories.push({countryId, level:1, wear:0});
+  addLog(state, `Построена фабрика в стране ${getCountry(state.countries,countryId).name} (-$${fmt(cost)}).`, 'info');
   return {ok:true};
 }
 
-function upgradeFactory(state, regionId){
-  const f = state.factories.find(x=>x.regionId===regionId);
+function upgradeFactory(state, countryId){
+  const f = state.factories.find(x=>x.countryId===countryId);
   if(!f) return {ok:false, msg:'Сначала постройте фабрику.'};
   const cost = calcFactoryUpgradeCostFor(f.level, state);
   if(state.cash < cost) return {ok:false, msg:'Недостаточно денег для улучшения.'};
   state.cash -= cost;
   f.level += 1;
   f.wear = Math.max(0, f.wear - 0.1);
-  addLog(state, `Фабрика в ${getRegion(state.regions,regionId).name} улучшена до ур. ${f.level} (-$${fmt(cost)}).`, 'good');
+  addLog(state, `Фабрика в ${getCountry(state.countries,countryId).name} улучшена до ур. ${f.level} (-$${fmt(cost)}).`, 'good');
   return {ok:true};
 }
 
@@ -472,27 +764,27 @@ function calcFactoryUpgradeCostFor(level, state){
   return Math.round(base * Math.pow(FACTORY.upgradeCostMult, level-1) * 0.7);
 }
 
-function produce(state, regionId, productId, units){
+function produce(state, countryId, productId, units){
   if(state.gameOver) return {ok:false, msg:'Игра завершена.'};
   units = Math.floor(Number(units));
   if(!(units>0)) return {ok:false, msg:'Укажите количество.'};
-  const f = state.factories.find(x=>x.regionId===regionId);
-  if(!f) return {ok:false, msg:'В регионе нет фабрики.'};
+  const f = state.factories.find(x=>x.countryId===countryId);
+  if(!f) return {ok:false, msg:'В стране нет фабрики.'};
   const cap = calcProductionCapacity(f.level, f.wear);
-  const used = state._turnProduced?.[regionId] || 0;
+  const used = state._turnProduced?.[countryId] || 0;
   const avail = cap - used;
-  if(units > avail) return {ok:false, msg:`Недостаточно мощности. Доступно: ${avail} юн.`};
-  const region = getRegion(state.regions, regionId);
+  if(units > avail) return {ok:false, msg:`Недостаточно мощности. Доступно: ${avail} ед.`};
+  const country = getCountry(state.countries, countryId);
   const product = getProduct(productId);
-  const cogsPerUnit = calcCOGS(region, product, f.level, f.wear, state);
+  const cogsPerUnit = calcCOGS(country, product, f.level, f.wear, state);
   const cost = cogsPerUnit * units;
   if(state.cash < cost) return {ok:false, msg:`Недостаточно денег. Нужно $${fmt(cost)}.`};
   state.cash -= cost;
-  state.inventory[regionId][productId] = (state.inventory[regionId][productId]||0) + units;
+  state.inventory[countryId][productId] = (state.inventory[countryId][productId]||0) + units;
   state._turnProduced = state._turnProduced || {};
-  state._turnProduced[regionId] = used + units;
+  state._turnProduced[countryId] = used + units;
   state.lastTurnReport.cogs += cost;
-  addLog(state, `Произведено ${units} юн. "${product.name}" в ${region.name} (себест. $${fmt(cogsPerUnit)}/юн, -$${fmt(cost)}).`, 'info');
+  addLog(state, `Произведено ${units} ед. "${product.name}" в ${country.name} (себест. $${fmt(cogsPerUnit)}/ед, -$${fmt(cost)}).`, 'info');
   return {ok:true, cost, cogsPerUnit};
 }
 
@@ -500,63 +792,63 @@ function ship(state, {from,to,productId,units,mode}){
   if(state.gameOver) return {ok:false, msg:'Игра завершена.'};
   units = Math.floor(Number(units));
   if(!(units>0)) return {ok:false,msg:'Укажите объём.'};
-  if(from===to) return {ok:false,msg:'Выберите другой регион назначения.'};
+  if(from===to) return {ok:false,msg:'Выберите другую страну назначения.'};
   const inv = state.inventory[from]?.[productId] || 0;
-  if(units > inv) return {ok:false,msg:`На складе только ${inv} юн.`};
-  const allowed = allowedTransports(from,to,state.regions);
+  if(units > inv) return {ok:false,msg:`На складе только ${inv} ед.`};
+  const allowed = allowedTransports(from,to,state.countries);
   if(!allowed.includes(mode)) return {ok:false,msg:`Транспорт "${TRANSPORT[mode]?.name||mode}" недоступен на этом маршруте.`};
-  const fromR = getRegion(state.regions, from);
-  const toR = getRegion(state.regions, to);
+  const fromR = getCountry(state.countries, from);
+  const toR = getCountry(state.countries, to);
   const product = getProduct(productId);
-  const factory = state.factories.find(f=>f.regionId===from);
+  const factory = state.factories.find(f=>f.countryId===from);
   const cogsPerUnit = calcCOGS(fromR, product, factory?.level||1, factory?.wear||0, state);
-  const logistics = calcLogisticsCost(from,to,mode,units,state.regions,state);
+  const logistics = calcLogisticsCost(from,to,mode,units,state.countries,state);
   const tariff = calcTariffCost(fromR,toR,product,units,cogsPerUnit,state);
   const totalShipCost = logistics + tariff;
   if(state.cash < totalShipCost) return {ok:false,msg:`Недостаточно денег на доставку/пошлину ($${fmt(totalShipCost)}).`};
   state.cash -= totalShipCost;
   state.inventory[from][productId] = inv - units;
-  const eta = calcDeliveryTurns(from,to,mode);
+  const eta = calcDeliveryTurns(from,to,mode,state.countries);
   const risk = calcDeliveryRisk(mode);
   const shipment = { id: 'sh'+Math.random().toString(36).slice(2,8), from,to,productId,units,mode,etaTurns:eta, risk, cogsPerUnit, createdTurn: state.turn };
   state.shipments.push(shipment);
   state.lastTurnReport.logistics += logistics;
   state.lastTurnReport.tariffs += tariff;
-  addLog(state, `Отправка ${units} юн. "${product.name}" ${fromR.name} → ${toR.name} (${TRANSPORT[mode].name}, ETA ${eta} ход., -$${fmt(totalShipCost)}).`, 'info');
+  addLog(state, `Отправлено ${units} ед. "${product.name}" ${fromR.name} → ${toR.name} (${TRANSPORT[mode].name}, ETA ${eta} ход., -$${fmt(totalShipCost)}).`, 'info');
   return {ok:true, shipment, logistics, tariff, eta};
 }
 
-function sellFromInventory(state, regionId, productId, units){
+function sellFromInventory(state, countryId, productId, units){
   units = Math.floor(Number(units));
   if(!(units>0)) return {ok:false,msg:'Укажите количество.'};
-  const inv = state.inventory[regionId]?.[productId] || 0;
+  const inv = state.inventory[countryId]?.[productId] || 0;
   if(units>inv) return {ok:false,msg:'Недостаточно товара на складе.'};
-  const region = getRegion(state.regions, regionId);
+  const country = getCountry(state.countries, countryId);
   const product = getProduct(productId);
-  const supply = state.marketSupply?.[regionId]?.[productId] || region.demand[productId];
-  const price = calcMarketPrice(region, productId, supply);
-  const demand = calcDemandUnits(region, productId, price, state);
+  const supply = state.marketSupply?.[countryId]?.[productId] || country.demand[productId];
+  const price = calcMarketPrice(country, productId, supply);
+  const demand = calcDemandUnits(country, productId, price, state);
   const canSell = Math.min(units, demand);
-  if(canSell<=0) return {ok:false,msg:'Спрос насыщен по текущей цене.'};
+  if(canSell<=0) return {ok:false,msg:'Спрос сейчас нулевой по текущей цене.'};
   const revenue = canSell * price;
   // penalty from events
   let penalty = 0;
   for(const ev of (state.activeEvents||[])){
-    if(ev.turnsLeft>0 && ev.regionId===regionId && ev.effect?.type==='sellPenalty') penalty += ev.effect.amount * canSell;
+    if(ev.turnsLeft>0 && ev.effect?.type==='sellPenalty' && (ev.countryId===countryId || (ev.scope==='macroRegion' && ev.macroRegion===country.macroRegion))) penalty += ev.effect.amount * canSell;
   }
-  state.inventory[regionId][productId] = inv - canSell;
+  state.inventory[countryId][productId] = inv - canSell;
   state.cash += revenue - penalty;
   state.lastTurnReport.revenue += revenue;
   state.lastTurnReport.other += penalty;
-  state.lastTurnReport.salesByRegion[regionId] = (state.lastTurnReport.salesByRegion[regionId]||0) + revenue;
-  state.lastTurnReport.playerSoldByRegion[regionId] = (state.lastTurnReport.playerSoldByRegion[regionId]||0) + canSell;
-  addLog(state, `Продано ${canSell} юн. "${product.name}" в ${region.name} по $${fmt(price)} (+$${fmt(revenue)}${penalty?`, штраф -$${fmt(penalty)}`:''}).`, 'good');
+  state.lastTurnReport.salesByCountry[countryId] = (state.lastTurnReport.salesByCountry[countryId]||0) + revenue;
+  state.lastTurnReport.playerSoldByCountry[countryId] = (state.lastTurnReport.playerSoldByCountry[countryId]||0) + canSell;
+  addLog(state, `Продано ${canSell} ед. "${product.name}" в ${country.name} по $${fmt(price)} (+$${fmt(revenue)}${penalty?`, штраф -$${fmt(penalty)}`:''}).`, 'good');
   return {ok:true, sold:canSell, price, revenue, penalty};
 }
 
 function takeLoan(state){
   if(state.gameOver) return {ok:false,msg:'Игра завершена.'};
-  if(state.cash < 0) return {ok:false,msg:'Нельзя взять новый кредит при отрицательном балансе.'};
+  if(state.cash < 0) return {ok:false,msg:'Кредит нельзя брать при отрицательном балансе.'};
   if(state.loan && state.loan.principal > 0) return {ok:false,msg:'Сначала погасите текущий кредит.'};
   state.loan = { principal: CREDIT.amount, interestPerTurn: CREDIT.interestPerTurn, takenTurn: state.turn, minTurns: CREDIT.minTurns };
   state.cash += CREDIT.amount;
@@ -587,35 +879,36 @@ function endTurn(state){
     for(let i=0;i<sh.units;i++){ if(Math.random() < sh.risk) lost++; }
     const delivered = sh.units - lost;
     if(delivered>0){ state.inventory[sh.to][sh.productId] = (state.inventory[sh.to][sh.productId]||0) + delivered; }
-    const fromR = getRegion(state.regions, sh.from); const toR=getRegion(state.regions,sh.to);
+    const fromR = getCountry(state.countries, sh.from); const toR=getCountry(state.countries,sh.to);
     const prod = getProduct(sh.productId);
-    if(lost>0) addLog(state, `Поставка ${fromR.name}→${toR.name} (${prod.name}): потеряно ${lost} из ${sh.units} юн.`, 'bad');
-    else addLog(state, `Поставка прибыла: ${sh.units} юн. "${prod.name}" в ${toR.name}.`, 'good');
+    if(lost>0) addLog(state, `Доставка ${fromR.name}→${toR.name} (${prod.name}): потеряно ${lost} из ${sh.units} ед.`, 'bad');
+    else addLog(state, `Доставка прибыла: ${sh.units} ед. "${prod.name}" в ${toR.name}.`, 'good');
   }
 
   // 2. competitors
   const competitorSupply = {}; 
-  for(const r of state.regions){ competitorSupply[r.id] = {}; for(const p of PRODUCTS) competitorSupply[r.id][p.id]=0; }
+  for(const c of state.countries){ competitorSupply[c.id] = {raw:0,consumer:0,tech:0}; }
   for(const comp of state.competitors){
-    for(const r of state.regions){
-      const share = (comp.share[r.id] || 0.1);
+    for(const c of state.countries){
+      const share = (comp.share[c.id] || 0.08);
       for(const p of PRODUCTS){
-        const localSupply = (state.inventory[r.id][p.id]||0);
-        const marketPrice = calcMarketPrice(r, p.id, Math.max(1, localSupply + r.demand[p.id]*share));
-        const attract = marketPrice > r.basePrice[p.id] ? 1 + Math.min(0.15, (marketPrice/r.basePrice[p.id]-1)*comp.aggression) : 1 - Math.min(0.1, (1-marketPrice/r.basePrice[p.id])*comp.aggression*0.5);
-        competitorSupply[r.id][p.id] += Math.max(0, Math.round(r.demand[p.id] * share * attract));
+        const localSupply = (state.inventory[c.id][p.id]||0);
+        const marketPrice = calcMarketPrice(c, p.id, Math.max(1, localSupply + c.demand[p.id]*share));
+        const attract = marketPrice > c.basePrice[p.id] ? 1 + Math.min(0.15, (marketPrice/c.basePrice[p.id]-1)*comp.aggression) : 1 - Math.min(0.1, (1-marketPrice/c.basePrice[p.id])*comp.aggression*0.5);
+        competitorSupply[c.id][p.id] += Math.max(0, Math.round(c.demand[p.id] * share * attract));
       }
     }
   }
 
-  // 3. market clearing
-  for(const r of state.regions){
+  // 3. market clearing (only countries with player presence / supply considered to keep perf sane)
+  for(const c of state.countries){
     for(const p of PRODUCTS){
-      const playerUnits = state.inventory[r.id][p.id] || 0;
-      const compUnits = competitorSupply[r.id][p.id] || 0;
+      const playerUnits = state.inventory[c.id][p.id] || 0;
+      const compUnits = competitorSupply[c.id][p.id] || 0;
+      if(playerUnits<=0 && compUnits<=0) continue;
       const totalSupply = playerUnits + compUnits;
-      const price = calcMarketPrice(r, p.id, totalSupply);
-      const demand = calcDemandUnits(r, p.id, price, state);
+      const price = calcMarketPrice(c, p.id, totalSupply);
+      const demand = calcDemandUnits(c, p.id, price, state);
       const totalSold = Math.min(demand, totalSupply);
       let playerSold = 0;
       if(totalSupply>0){
@@ -626,37 +919,43 @@ function endTurn(state){
       // sell penalty
       let penalty = 0;
       for(const ev of (state.activeEvents||[])){
-        if(ev.turnsLeft>0 && ev.regionId===r.id && ev.effect?.type==='sellPenalty') penalty += ev.effect.amount * playerSold;
+        if(ev.turnsLeft>0 && ev.effect?.type==='sellPenalty' && (ev.countryId===c.id || (ev.scope==='macroRegion' && ev.macroRegion===c.macroRegion))) penalty += ev.effect.amount * playerSold;
       }
-      state.inventory[r.id][p.id] = playerUnits - playerSold;
+      state.inventory[c.id][p.id] = playerUnits - playerSold;
       state.cash += revenue - penalty;
       report.revenue += revenue;
       report.other += penalty;
-      report.salesByRegion[r.id] = (report.salesByRegion[r.id]||0) + revenue;
-      report.playerSoldByRegion[r.id] = (report.playerSoldByRegion[r.id]||0) + playerSold;
-      report.totalSoldByRegion[r.id] = (report.totalSoldByRegion[r.id]||0) + totalSold;
+      if(revenue>0 || playerSold>0 || totalSold>0){
+        report.salesByCountry[c.id] = (report.salesByCountry[c.id]||0) + revenue;
+        report.playerSoldByCountry[c.id] = (report.playerSoldByCountry[c.id]||0) + playerSold;
+        report.totalSoldByCountry[c.id] = (report.totalSoldByCountry[c.id]||0) + totalSold;
+      }
 
-      for(const comp of state.competitors){
-        const cur = comp.share[r.id] || 0.1;
-        const leftoverRatio = playerUnits>0 ? (playerUnits-playerSold)/playerUnits : 0;
-        const target = cur + (playerUnits===0 ? 0.01 : (leftoverRatio>0.4 ? -0.01 : 0.005));
-        comp.share[r.id] = clamp(target, 0.05, 0.45);
+      if(playerUnits>0 || state.factories.some(f=>f.countryId===c.id)){
+        for(const comp of state.competitors){
+          const cur = comp.share[c.id] || 0.1;
+          const leftoverRatio = playerUnits>0 ? (playerUnits-playerSold)/playerUnits : 0;
+          const target = cur + (playerUnits===0 ? 0.003 : (leftoverRatio>0.4 ? -0.008 : 0.004));
+          comp.share[c.id] = clamp(target, 0.03, 0.45);
+        }
       }
     }
   }
 
   // 4. storage & upkeep & wear
-  for(const r of state.regions){
+  for(const c of state.countries){
+    const inv = state.inventory[c.id];
     let stored=0;
-    for(const p of PRODUCTS) stored += state.inventory[r.id][p.id] || 0;
-    const sc = calcStorageCost(stored, r);
+    for(const p of PRODUCTS) stored += inv[p.id] || 0;
+    if(stored<=0) continue;
+    const sc = calcStorageCost(stored, c);
     report.storage += sc;
     state.cash -= sc;
     for(const p of PRODUCTS){
-      const qty = state.inventory[r.id][p.id] || 0;
+      const qty = inv[p.id] || 0;
       if(qty>0){
         const spoil = Math.floor(qty * p.spoilage);
-        if(spoil>0){ state.inventory[r.id][p.id] = qty - spoil; addLog(state, `Порча на складе ${r.name}: -${spoil} юн. "${p.name}".`, 'bad'); }
+        if(spoil>0){ inv[p.id] = qty - spoil; addLog(state, `Порча на складе ${c.name}: -${spoil} ед. "${p.name}".`, 'bad'); }
       }
     }
   }
@@ -676,10 +975,10 @@ function endTurn(state){
   }
 
   // 6. growth drift
-  for(const r of state.regions){
+  for(const c of state.countries){
     for(const p of PRODUCTS){
-      r.demand[p.id] = Math.max(10, Math.round(r.demand[p.id] * (1 + r.demandGrowth[p.id])));
-      r.basePrice[p.id] = +(r.basePrice[p.id] * (1 + r.inflation*0.25)).toFixed(2);
+      c.demand[p.id] = Math.max(10, Math.round(c.demand[p.id] * (1 + c.demandGrowth[p.id])));
+      c.basePrice[p.id] = +(c.basePrice[p.id] * (1 + c.inflation*0.25)).toFixed(2);
     }
   }
 
@@ -717,14 +1016,16 @@ function endTurn(state){
 }
 
 function recomputeMarketSupply(state){
+  // compute full market supply lazily-like but simple; 219 countries * 3 products is cheap
   state.marketSupply = {};
-  for(const r of state.regions){
-    state.marketSupply[r.id] = {};
+  for(const c of state.countries){
+    const inv = state.inventory[c.id] || {raw:0,consumer:0,tech:0};
+    state.marketSupply[c.id] = {};
     for(const p of PRODUCTS){
-      const playerUnits = state.inventory[r.id][p.id] || 0;
+      const playerUnits = inv[p.id] || 0;
       let comp = 0;
-      for(const c of state.competitors) comp += Math.round(r.demand[p.id] * (c.share[r.id]||0.1));
-      state.marketSupply[r.id][p.id] = playerUnits + comp;
+      for(const co of state.competitors) comp += Math.round(c.demand[p.id] * (co.share[c.id]||0.08));
+      state.marketSupply[c.id][p.id] = playerUnits + comp;
     }
   }
 }
@@ -735,14 +1036,14 @@ function checkGameOver(state){
   if(worth >= GAME.winNetWorth){
     state.gameOver = {type:'win', reason:`Капитализация достигла $${fmt(worth)} (цель $${fmt(GAME.winNetWorth)}).`};
   } else if(share >= GAME.winMarketShare && state.turn > 4){
-    state.gameOver = {type:'win', reason:`Доля мирового рынка ${(share*100).toFixed(1)}% (цель ${(GAME.winMarketShare*100)}%).`};
+    state.gameOver = {type:'win', reason:`Ваша мировая доля рынка ${(share*100).toFixed(1)}% (цель ${(GAME.winMarketShare*100)}%).`};
   } else {
     const obligations = nextTurnObligations(state);
     const liquid = state.cash + inventoryUnitsValue(state) * 0.7;
     const insolvent = state.cash < 0 || liquid < obligations;
     state.insolventTurns = insolvent ? (state.insolventTurns || 0) + 1 : 0;
     if(state.insolventTurns >= GAME.bankruptTurns){
-      state.gameOver = {type:'lose', reason:`Банкротство: не хватает средств на обязательства ($${fmt(obligations)}) ${GAME.bankruptTurns} квартала подряд.`};
+      state.gameOver = {type:'lose', reason:`Банкротство: вы не можете покрыть обязательства ($${fmt(obligations)}) ${GAME.bankruptTurns} квартала подряд.`};
     }
   }
 }
@@ -765,44 +1066,43 @@ function fmtMoney(n){ return (n<0?'-':'') + '$' + fmt(Math.abs(n)); }
 function clamp(v,min,max){ return Math.max(min, Math.min(max, v)); }
 
 // ===== js/ui.js =====
-
-function initUI(handlers){
-  bindTabs();
-  bindGlobalActions(handlers);
+/* ---------------- Overlay / drawing ---------------- */
+function ensureOverlayGroups(svg){
+  let routes = svg.querySelector('#map-routes');
+  let overlays = svg.querySelector('#map-overlays');
+  if(!routes){ routes = document.createElementNS(SVG_NS,'g'); routes.id='map-routes'; svg.appendChild(routes); }
+  if(!overlays){ overlays = document.createElementNS(SVG_NS,'g'); overlays.id='map-overlays'; svg.appendChild(overlays); }
+  svg.appendChild(routes); svg.appendChild(overlays);
 }
 
-function bindTabs(){
-  document.querySelectorAll('.tab').forEach(btn=>{
-    btn.addEventListener('click', ()=>{
-      document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));
-      document.querySelectorAll('.tab-content').forEach(c=>c.classList.remove('active'));
-      btn.classList.add('active');
-      document.getElementById('tab-'+btn.dataset.tab).classList.add('active');
-    });
-  });
-}
-
-function bindMap(handlers){
+function ensureCountryCoords(state){
   const svg = document.getElementById('world-svg');
-  if(!svg || svg.dataset.bound) return;
-  svg.querySelectorAll('.region[data-region]').forEach(group=>{
-    const id = group.dataset.region;
-    if(!id) return;
-    group.addEventListener('click', ()=> handlers.onSelectRegion(id));
-    group.addEventListener('mouseenter', ()=>{ if(handlers.onHoverRegion) handlers.onHoverRegion(id); });
-    group.addEventListener('dblclick', (e)=>{ e.preventDefault(); if(handlers.onRegionDblClick) handlers.onRegionDblClick(id); });
-  });
-  svg.dataset.bound = '1';
+  if(!svg) return;
+  for(const c of state.countries){
+    if(c.x && c.y) continue;
+    const g = svg.querySelector('.country[data-country="' + c.id + '"]');
+    if(!g) { c.x = 0; c.y = 0; continue; }
+    try{
+      // Use largest contour bbox so overseas islands don't pull the center off.
+      const paths = Array.from(g.querySelectorAll('path'));
+      let best = null, bestArea = -1;
+      for(const p of paths){
+        const b = p.getBBox();
+        const area = b.width * b.height;
+        if(area > bestArea){ bestArea = area; best = b; }
+      }
+      const b = best || g.getBBox();
+      c.x = +(b.x + b.width/2).toFixed(2);
+      c.y = +(b.y + b.height/2).toFixed(2);
+    }catch(_){ c.x=0; c.y=0; }
+  }
 }
 
-function setMapHint(text){
-  setText('map-hint', text);
-}
+function setMapHint(text){ setText('map-hint', text); }
 
 function lockGameControls(locked){
-  ['btn-next-turn','btn-credit','btn-ship','ship-from','ship-to','ship-product','ship-mode','ship-qty'].forEach(id=>{
-    const el = document.getElementById(id);
-    if(el) el.disabled = locked;
+  ['btn-next-turn','btn-credit','btn-ship','ship-from','ship-to','ship-product','ship-mode','ship-qty','ship-from-filter','ship-to-filter'].forEach(id=>{
+    const el = document.getElementById(id); if(el) el.disabled = locked;
   });
   document.body.classList.toggle('game-locked', locked);
 }
@@ -812,107 +1112,92 @@ function renderStartMap(previewId){
   if(!svg) return;
   ensureOverlayGroups(svg);
   svg.classList.add('start-mode');
-  svg.querySelectorAll('.region[data-region]').forEach(group=>{
-    group.style.removeProperty('fill');
-    group.querySelectorAll('.land').forEach(path=>path.style.removeProperty('fill'));
-    group.classList.remove('home','margin-good','margin-mid','margin-bad');
+  svg.querySelectorAll('.country[data-country]').forEach(group=>{
+    group.classList.remove('home','margin-good','margin-mid','margin-bad','selected');
     group.classList.add('start-selectable');
-    group.classList.toggle('selected', group.dataset.region === previewId);
+    if(group.dataset.country === previewId) group.classList.add('selected');
   });
-  const g = svg.querySelector('#map-overlays');
-  g.innerHTML = '';
-  for(const r of REGIONS){
-    const t = svgEl('text', {x:r.labelX, y:r.labelY, class:'region-label', 'text-anchor':'middle'});
-    t.textContent = r.name;
-    g.appendChild(t);
-  }
-  const routes = svg.querySelector('#map-routes');
-  if(routes) routes.innerHTML = '';
+  const g = svg.querySelector('#map-overlays'); g.innerHTML='';
+  const routes = svg.querySelector('#map-routes'); if(routes) routes.innerHTML='';
 }
 
 function clearStartModeMap(){
   const svg = document.getElementById('world-svg');
   if(!svg) return;
   svg.classList.remove('start-mode');
-  svg.querySelectorAll('.region[data-region]').forEach(group=>{
+  svg.querySelectorAll('.country[data-country]').forEach(group=>{
     group.classList.remove('selected','start-selectable','home','margin-good','margin-mid','margin-bad');
-    group.style.removeProperty('fill');
-    group.querySelectorAll('.land').forEach(path=>path.style.removeProperty('fill'));
   });
+  hideCountryTooltip();
 }
 
 function resetSetupInspector(){
-  setText('ins-region-name', '—');
+  setText('ins-country-name', '-');
   const box = document.getElementById('inspector');
   if(!box) return;
-  box.innerHTML = `<div class="start-instruction">Шаг 1: Выберите стартовый регион на карте для строительства первой фабрики.</div>
-    <div class="muted">Наведите курсор на регион, чтобы увидеть его стартовые условия, затем нажмите «Выбрать этот регион» или дважды кликните по региону.</div>`;
+  box.innerHTML = '<div class="start-instruction">Шаг 1: выберите стартовую страну на карте для строительства первой фабрики.</div><div class="muted">Наведите курсор на страну, чтобы увидеть экономику. Колесо мыши — зум, перетаскивание — перемещение карты. Кликните по стране, затем нажмите «Выбрать эту страну».</div>';
 }
-
-function renderSetupInspector(regionId, handlers){
-  const r = REGIONS.find(x=>x.id===regionId);
+function renderSetupInspector(countryId, handlers){
+  const countries = (window.__startCountriesList || []);
+  const c = countries.find(x=>x.id===countryId);
   const box = document.getElementById('inspector');
-  if(!r){ resetSetupInspector(); return; }
-  setText('ins-region-name', r.name);
+  if(!c){ resetSetupInspector(); return; }
+  setText('ins-country-name', c.name);
   if(!box) return;
-  let html = `<div class="start-instruction">Шаг 1: Регион <b>${escapeHtml(r.name)}</b>. Ознакомьтесь с условиями и подтвердите выбор.</div>`;
-  html += `<div class="ins-grid">
-    <div class="ins-item"><div class="label">Налог на прибыль</div><div class="val">${(r.taxRate*100).toFixed(0)}%</div></div>
-    <div class="ins-item"><div class="label">Импортная пошлина</div><div class="val">${(r.tariffRate*100).toFixed(0)}%</div></div>
-    <div class="ins-item"><div class="label">Труд / Энергия</div><div class="val">$${r.labor} / $${r.energy}</div></div>
-    <div class="ins-item"><div class="label">Сырьё</div><div class="val">$${r.rawMat}</div></div>
-    <div class="ins-item"><div class="label">Инфраструктура</div><div class="val" style="font-size:13px">${infraLabel(r.infra)}</div></div>
-    <div class="ins-item"><div class="label">FX-риск / Инфляция</div><div class="val">${(r.fxRisk*100).toFixed(1)}% / ${(r.inflation*100).toFixed(1)}%</div></div>
-  </div>`;
-  html += `<div class="section-title">Спрос на старте</div>`;
-  html += `<table class="mini"><thead><tr><th>Товар</th><th>Базовый спрос</th><th>Базовая цена</th></tr></thead><tbody>`;
+  const macroName = MACRO_REGIONS[c.macroRegion]?.name || c.macroRegion;
+  let html = '<div class=\"start-instruction\">Шаг 1: выбрана <b>'+escapeHtml(c.name)+'</b>. Проверьте условия и подтвердите выбор.</div>';
+  html += '<div class=\"ins-grid\">';
+  html += '<div class=\"ins-item\"><div class=\"label\">Макрорегион</div><div class=\"val\">'+escapeHtml(macroName)+'</div></div>';
+  html += '<div class=\"ins-item\"><div class=\"label\">Доступ к морю</div><div class=\"val\">'+(c.landlocked?'нет (сухопутная)':'да')+'</div></div>';
+  html += '<div class=\"ins-item\"><div class=\"label\">Налог / пошлина</div><div class=\"val\">'+(c.taxRate*100).toFixed(0)+'% / '+(c.tariffRate*100).toFixed(0)+'%</div></div>';
+  html += '<div class=\"ins-item\"><div class=\"label\">Труд / энергия / сырьё</div><div class=\"val\">$'+c.labor+' / $'+c.energy+' / $'+c.rawMat+'</div></div>';
+  html += '<div class=\"ins-item\"><div class=\"label\">Инфраструктура</div><div class=\"val\" style=\"font-size:12px\">'+infraLabel(c.infra)+'</div></div>';
+  html += '<div class=\"ins-item\"><div class=\"label\">Инфляция / FX-риск</div><div class=\"val\">'+(c.inflation*100).toFixed(1)+'% / '+(c.fxRisk*100).toFixed(1)+'%</div></div>';
+  html += '</div>';
+  html += '<div class=\"section-title\">Спрос и базовые цены</div>';
+  html += '<table class=\"mini\"><thead><tr><th>Товар</th><th>Спрос</th><th>Базовая цена</th></tr></thead><tbody>';
   for(const p of PRODUCTS){
-    html += `<tr><td>${p.icon} ${p.name}</td><td>${r.demand[p.id]}</td><td>$${r.basePrice[p.id]}</td></tr>`;
+    html += '<tr><td>'+p.icon+' '+p.name+'</td><td>'+c.demand[p.id]+'</td><td>$'+c.basePrice[p.id]+'</td></tr>';
   }
-  html += `</tbody></table>`;
-  html += `<button class="btn btn-primary btn-choose-region" id="btn-choose-region">Выбрать этот регион</button>
-    <div class="muted small" style="margin-top:8px;text-align:center">или дважды кликните по региону на карте</div>`;
+  html += '</tbody></table>';
+  html += '<button class=\"btn btn-primary btn-choose-country\" id=\"btn-choose-country\">Выбрать эту страну</button><div class=\"muted small\" style=\"margin-top:8px;text-align:center\">После выбора откроется окно специализации.</div>';
   box.innerHTML = html;
-  const btn = document.getElementById('btn-choose-region');
-  if(btn) btn.onclick = ()=> handlers.onChooseRegion(r.id);
+  const btn = document.getElementById('btn-choose-country');
+  if(btn) btn.onclick = ()=> handlers.onChooseCountry(c.id);
 }
 
-function openIndustryModal(regionId, handlers){
-  const r = REGIONS.find(x=>x.id===regionId);
-  if(!r) return;
+function openIndustryModal(countryId, handlers){
+  const countries = (window.__startCountriesList || window.__gameState?.countries || []);
+  const c = countries.find(x=>x.id===countryId);
+  if(!c) return;
   const box = document.getElementById('start-industry-choices');
   if(!box) return;
   box.innerHTML = '';
   let selectedIndustry = null;
-  setText('start-modal-title', `Шаг 2: Выберите специализацию компании в регионе ${r.name}`);
-  setText('start-region-context', `Регион: ${r.name}. Выберите, что будет производить первая фабрика.`);
+  setText('start-modal-title', 'Шаг 2: выберите специализацию компании в стране '+c.name);
+  setText('start-country-context', 'Страна: '+c.name+'. Выберите, что будет производить ваша первая фабрика.');
   const startBtn = document.getElementById('btn-start-game');
   startBtn.disabled = true;
-
   for(const ind of INDUSTRIES){
     const el = document.createElement('div');
     el.className = 'choice';
-    el.innerHTML = `<div class="name">${ind.icon} ${ind.name}</div>
-      <div class="meta">${ind.description}<br>
-      Стартовый капитал: $${fmt(ind.startCash)}<br>
-      Стоимость первой фабрики: $${fmt(ind.factoryCost)}</div>`;
+    el.innerHTML = '<div class=\"name\">'+ind.icon+' '+ind.name+'</div><div class=\"meta\">'+ind.description+'<br>Стартовый капитал: $'+fmt(ind.startCash)+'<br>Стоимость первой фабрики: $'+fmt(ind.factoryCost)+'</div>';
     el.addEventListener('click', ()=>{
-      box.querySelectorAll('.choice').forEach(c=>c.classList.remove('selected'));
+      box.querySelectorAll('.choice').forEach(x=>x.classList.remove('selected'));
       el.classList.add('selected');
       selectedIndustry = ind.id;
       startBtn.disabled = false;
     });
     box.appendChild(el);
   }
-
-  startBtn.onclick = ()=>{ if(!selectedIndustry) return; handlers.onStartGame(regionId, selectedIndustry); };
+  startBtn.onclick = ()=>{ if(!selectedIndustry) return; handlers.onStartGame(countryId, selectedIndustry); };
   document.getElementById('btn-back-to-map').onclick = ()=> handlers.onBackToMap();
   document.getElementById('start-modal').classList.remove('hidden');
 }
 
 function infraLabel(infra){
-  const a=[]; if(infra.port) a.push('порт'); if(infra.rail) a.push('жд'); if(infra.road) a.push('авто'); if(infra.airport) a.push('аэропорт');
-  return a.join(', ');
+  const a=[]; if(infra.port) a.push('порт'); if(infra.rail) a.push('ж/д'); if(infra.road) a.push('авто'); if(infra.airport) a.push('аэропорт');
+  return a.length? a.join(', ') : 'базовая';
 }
 
 function setupMap(state, handlers){
@@ -920,44 +1205,48 @@ function setupMap(state, handlers){
   if(!svg) return;
   bindMap(handlers);
   clearStartModeMap();
-  setMapHint('Кликните на регион для информации');
+  setMapHint('Кликните по стране для деталей. Колесо — зум, перетаскивание — перемещение.');
   ensureOverlayGroups(svg);
+  ensureCountryCoords(state);
   refreshMap(state);
 }
-
-function ensureOverlayGroups(svg){
-  let routes = svg.querySelector('#map-routes');
-  let overlays = svg.querySelector('#map-overlays');
-  if(!routes){ routes = document.createElementNS('http://www.w3.org/2000/svg','g'); routes.id='map-routes'; svg.appendChild(routes); }
-  if(!overlays){ overlays = document.createElementNS('http://www.w3.org/2000/svg','g'); overlays.id='map-overlays'; svg.appendChild(overlays); }
-}
-
+/* ---------------- Main map render ---------------- */
 function refreshMap(state){
   const svg = document.getElementById('world-svg');
   if(!svg || !state) return;
   ensureOverlayGroups(svg);
-  const selected = state.selectedRegionId;
-
-  svg.querySelectorAll('.region[data-region]').forEach(group=>{
-    const id = group.dataset.region;
+  ensureCountryCoords(state);
+  const selected = state.selectedCountryId;
+  const selectedProduct = window.__uiSelectedProduct || 'consumer';
+  svg.querySelectorAll('.country[data-country]').forEach(group=>{
+    const id = group.dataset.country;
     group.classList.toggle('selected', id === selected);
-    group.classList.toggle('home', !!state.factories.find(f=>f.regionId===id));
-    const r = getRegion(state.regions, id);
-    if(!r) return;
-    const p = getProduct('consumer');
-    const supply = state.marketSupply?.[id]?.[p.id] || r.demand[p.id];
-    const price = calcMarketPrice(r, p.id, supply);
-    const homeR = getRegion(state.regions, state.homeRegionId) || r;
-    const cogs = calcCOGS(homeR, p, 1, 0, state);
-    const margin = price>0 ? (price - cogs) / price : 0;
+    group.classList.toggle('home', !!state.factories.find(f=>f.countryId===id));
+    const c = getCountry(state.countries, id);
+    if(!c) return;
+    const supply = state.marketSupply?.[id]?.[selectedProduct] || c.demand[selectedProduct];
+    const price = calcMarketPrice(c, selectedProduct, supply);
+    const homeC = getCountry(state.countries, state.homeCountryId) || c;
+    const factory = state.factories.find(f=>f.countryId===state.homeCountryId);
+    const cogs = calcCOGS(homeC, getProduct(selectedProduct), factory?.level||1, factory?.wear||0, state);
+    let margin = 0;
+    if(state.homeCountryId && state.homeCountryId !== id){
+      const modes = allowedTransports(state.homeCountryId, id, state.countries);
+      const mode = modes.includes('sea') ? 'sea' : (modes.includes('rail') ? 'rail' : (modes.includes('truck') ? 'truck' : modes[0]));
+      if(mode){
+        const est = estimateUnitProfit(state, state.homeCountryId, id, selectedProduct, mode, 20);
+        margin = est ? est.margin : ((price-cogs)/Math.max(1,price));
+      } else {
+        margin = ((price-cogs)/Math.max(1,price));
+      }
+    } else {
+      margin = ((price-cogs)/Math.max(1,price));
+    }
     group.classList.remove('margin-good','margin-mid','margin-bad');
     if(margin > 0.25) group.classList.add('margin-good');
     else if(margin > 0.05) group.classList.add('margin-mid');
     else group.classList.add('margin-bad');
-    group.style.removeProperty('fill');
-    group.querySelectorAll('.land').forEach(path=>path.style.removeProperty('fill'));
   });
-
   drawOverlays(svg, state);
   drawRoutes(svg, state);
 }
@@ -965,22 +1254,25 @@ function refreshMap(state){
 function drawOverlays(svg, state){
   const g = svg.querySelector('#map-overlays');
   g.innerHTML = '';
-  for(const r of state.regions){
-    const t = svgEl('text', {x:r.labelX, y:r.labelY, class:'region-label', 'text-anchor':'middle'});
-    t.textContent = r.name;
+  const important = new Set();
+  if(state.selectedCountryId) important.add(state.selectedCountryId);
+  for(const f of state.factories) important.add(f.countryId);
+  for(const sh of state.shipments){ important.add(sh.from); important.add(sh.to); }
+  for(const ev of (state.activeEvents||[])){ if(ev.countryId) important.add(ev.countryId); }
+  for(const id of important){
+    const c = getCountry(state.countries, id);
+    if(!c || !c.x || !c.y) continue;
+    const hasFactory = !!state.factories.find(f=>f.countryId===id);
+    const isSelected = state.selectedCountryId === id;
+    const evCount = (state.activeEvents||[]).filter(ev=>ev.countryId===id || (ev.scope==='macroRegion' && ev.macroRegion===c.macroRegion)).length;
+    const label = (hasFactory ? '🏭 ' : '') + c.name + (evCount? ' ⚡':'');
+    const fontSize = isSelected ? 13 : 11;
+    const approxW = label.length * (fontSize*0.58);
+    const bg = svgEl('rect', {x:(c.x-approxW/2-4).toFixed(1), y:(c.y-13).toFixed(1), width:(approxW+8).toFixed(1), height:18, rx:4, class:'country-label-bg'});
+    g.appendChild(bg);
+    const t = svgEl('text', {x:c.x, y:c.y, class:'country-label' + (isSelected?' selected':''), 'text-anchor':'middle', 'font-size':fontSize});
+    t.textContent = label;
     g.appendChild(t);
-
-    const share = regionMarketShare(state, r.id);
-    const hasFactory = !!state.factories.find(f=>f.regionId===r.id);
-    const sub = svgEl('text', {x:r.labelX, y:r.labelY+18, class:'region-sub', 'text-anchor':'middle'});
-    sub.textContent = (hasFactory ? '🏭 фабрика · ' : '') + `доля ${(share*100).toFixed(0)}%`;
-    g.appendChild(sub);
-
-    if(hasFactory){
-      const icon = svgEl('text', {x:r.labelX-58, y:r.labelY-8, class:'factory-icon'});
-      icon.textContent = '🏭';
-      g.appendChild(icon);
-    }
   }
 }
 
@@ -988,15 +1280,15 @@ function drawRoutes(svg, state){
   const g = svg.querySelector('#map-routes');
   g.innerHTML = '';
   for(const sh of state.shipments){
-    const from = getRegion(state.regions, sh.from);
-    const to = getRegion(state.regions, sh.to);
+    const from = getCountry(state.countries, sh.from);
+    const to = getCountry(state.countries, sh.to);
     if(!from || !to) continue;
-    const path = svgEl('path', { d: routePath(from,to), class: `ship-route ${sh.mode}` });
-    path.appendChild(svgEl('title', {})).textContent = `${from.name} → ${to.name}: ${sh.units} юн. (${TRANSPORT[sh.mode]?.name||sh.mode}), ETA ${sh.etaTurns}`;
+    const path = svgEl('path', { d: routePath(from,to), class: 'ship-route ' + sh.mode });
+    path.appendChild(svgEl('title', {})).textContent = from.name + ' → ' + to.name + ': ' + sh.units + ' ед. (' + (TRANSPORT[sh.mode]?.name||sh.mode) + '), ETA ' + sh.etaTurns;
     g.appendChild(path);
     const mid = routeMid(from,to);
-    const dot = svgEl('circle', {cx:mid.x, cy:mid.y, r:5, fill:'#ffd166', stroke:'#1a2230','stroke-width':1});
-    dot.appendChild(svgEl('title', {})).textContent = `${sh.units} юн. · ETA ${sh.etaTurns}`;
+    const dot = svgEl('circle', {cx:mid.x, cy:mid.y, r:4, class:'ship-dot'});
+    dot.appendChild(svgEl('title', {})).textContent = sh.units + ' ед. · ETA ' + sh.etaTurns;
     g.appendChild(dot);
   }
 }
@@ -1004,25 +1296,28 @@ function drawRoutes(svg, state){
 function curveOffset(a,b){
   const dx=b.x-a.x, dy=b.y-a.y;
   const len=Math.max(1, Math.hypot(dx,dy));
-  return {ox: -dy/len*40, oy: dx/len*40};
+  const k = Math.min(80, Math.max(18, len*0.12));
+  return {ox: -dy/len*k, oy: dx/len*k};
 }
 function routePath(a,b){
   const c = curveOffset(a,b);
   const mx=(a.x+b.x)/2 + c.ox;
   const my=(a.y+b.y)/2 + c.oy;
-  return `M ${a.x} ${a.y} Q ${mx} ${my} ${b.x} ${b.y}`;
+  return 'M ' + a.x + ' ' + a.y + ' Q ' + mx + ' ' + my + ' ' + b.x + ' ' + b.y;
 }
 function routeMid(a,b){
   const c = curveOffset(a,b);
-  return {x:(a.x+b.x)/2 + c.ox*0.5, y:(a.y+b.y)/2 + c.oy*0.5};
+  return {x:(a.x+b.x)/2 + c.ox*0.55, y:(a.y+b.y)/2 + c.oy*0.55};
 }
 function svgEl(name, attrs){
-  const el = document.createElementNS('http://www.w3.org/2000/svg', name);
+  const el = document.createElementNS(SVG_NS, name);
   for(const [k,v] of Object.entries(attrs||{})) el.setAttribute(k, v);
   return el;
 }
 
 function renderAll(state, handlers){
+  window.__gameState = state;
+  ensureCountryCoords(state);
   renderTop(state);
   renderInspector(state, handlers);
   renderShipControls(state);
@@ -1039,186 +1334,212 @@ function renderTop(state){
   netEl.textContent = (lastNet>=0?'+':'') + fmtMoney(lastNet);
   netEl.className = 'kpi-value ' + (lastNet>=0?'good':'bad');
   setText('kpi-worth', fmtMoney(netWorth(state)));
-  setText('kpi-share', (globalMarketShare(state)*100).toFixed(1)+'%');
+  setText('kpi-share', (globalMarketShare(state)*100).toFixed(2)+'%');
   setText('kpi-turn', labelFor(state.year,state.quarter));
 }
-
 function renderInspector(state, handlers){
-  const r = getRegion(state.regions, state.selectedRegionId);
+  const c = getCountry(state.countries, state.selectedCountryId);
   const box = document.getElementById('inspector');
-  if(!r){ box.innerHTML = '<div class="muted">Выберите регион на карте.</div>'; setText('ins-region-name','—'); return; }
-  setText('ins-region-name', r.name);
-  const factory = state.factories.find(f=>f.regionId===r.id);
-  const share = regionMarketShare(state, r.id);
-  const storedTotal = Object.values(state.inventory[r.id]||{}).reduce((a,b)=>a+b,0);
+  if(!c){ box.innerHTML = '<div class=\"muted\">Выберите страну на карте.</div>'; setText('ins-country-name','-'); return; }
+  setText('ins-country-name', c.name);
+  const factory = state.factories.find(f=>f.countryId===c.id);
+  const share = countryMarketShare(state, c.id);
+  const storedTotal = Object.values(state.inventory[c.id]||{}).reduce((a,b)=>a+b,0);
   const buildCost = industryFactoryCost(state);
   const upgCost = factory ? calcFactoryUpgradeCostFor(factory.level, state) : 0;
-  const eventsHere = (state.activeEvents||[]).filter(e=>!e.regionId || e.regionId===r.id);
+  const macroName = MACRO_REGIONS[c.macroRegion]?.name || c.macroRegion;
+  const eventsHere = (state.activeEvents||[]).filter(e=> e.scope==='global' || (e.scope==='macroRegion' && e.macroRegion===c.macroRegion) || e.countryId===c.id);
+  let html = '<div class=\"ins-grid\">';
+  html += '<div class=\"ins-item\"><div class=\"label\">Макрорегион</div><div class=\"val\">'+escapeHtml(macroName)+'</div></div>';
+  html += '<div class=\"ins-item\"><div class=\"label\">Доступ к морю</div><div class=\"val\">'+(c.landlocked?'нет':(c.infra.port?'да (порт)':'побережье без порта'))+'</div></div>';
+  html += '<div class=\"ins-item\"><div class=\"label\">Налог / пошлина</div><div class=\"val\">'+(c.taxRate*100).toFixed(1)+'% / '+(c.tariffRate*100).toFixed(1)+'%</div></div>';
+  html += '<div class=\"ins-item\"><div class=\"label\">Инфляция / FX</div><div class=\"val\">'+(c.inflation*100).toFixed(1)+'% / '+(c.fxRisk*100).toFixed(1)+'%</div></div>';
+  html += '<div class=\"ins-item\"><div class=\"label\">Труд / энергия / сырьё</div><div class=\"val\">$'+c.labor+' / $'+c.energy+' / $'+c.rawMat+'</div></div>';
+  html += '<div class=\"ins-item\"><div class=\"label\">Склад / ваша доля</div><div class=\"val\">'+storedTotal+' ед. / '+(share*100).toFixed(2)+'%</div></div>';
+  html += '</div><div class=\"muted small\" style=\"margin-top:6px\">Инфраструктура: '+escapeHtml(infraLabel(c.infra))+'</div>';
 
-  let html = '';
-  html += `<div class="ins-grid">
-    <div class="ins-item"><div class="label">Налог на прибыль</div><div class="val">${(r.taxRate*100).toFixed(0)}%</div></div>
-    <div class="ins-item"><div class="label">Пошлина (импорт)</div><div class="val">${(r.tariffRate*100).toFixed(0)}%</div></div>
-    <div class="ins-item"><div class="label">Труд / Энергия / Сырьё</div><div class="val">$${r.labor} / $${r.energy} / $${r.rawMat}</div></div>
-    <div class="ins-item"><div class="label">Инфляция / FX-риск</div><div class="val">${(r.inflation*100).toFixed(1)}% / ${(r.fxRisk*100).toFixed(1)}%</div></div>
-    <div class="ins-item"><div class="label">Склад (занято)</div><div class="val">${storedTotal} юн.</div></div>
-    <div class="ins-item"><div class="label">Ваша доля рынка (прош. ход)</div><div class="val">${(share*100).toFixed(1)}%</div></div>
-  </div>`;
+  html += '<div class=\"section-title\">Соседи (сухопутные)</div>';
+  if(c.neighbors && c.neighbors.length){
+    html += '<div class=\"neighbor-list\">' + c.neighbors.map(nid=>{
+      const n = getCountry(state.countries,nid);
+      return n ? '<button class=\"link-btn neighbor-link\" data-country=\"'+nid+'\">'+escapeHtml(n.name)+'</button>' : '';
+    }).join('') + '</div>';
+  } else {
+    html += '<div class=\"muted small\">Сухопутных соседей нет.</div>';
+  }
 
   if(eventsHere.length){
-    html += `<div class="section-title">Активные события</div>`;
-    html += `<div class="muted small">${eventsHere.map(e=>`• ${escapeHtml(e.title)} (ещё ${e.turnsLeft} ход.)`).join('<br>')}</div>`;
+    html += '<div class=\"section-title\">Активные события</div><div class=\"muted small\">' + eventsHere.map(e=>'• '+escapeHtml(e.title)+' (ещё '+e.turnsLeft+' ход.)').join('<br>') + '</div>';
   }
 
-  html += `<div class="section-title">Фабрика и производство</div>`;
+  html += '<div class=\"section-title\">Фабрика и производство</div>';
   if(factory){
     const cap = calcProductionCapacity(factory.level, factory.wear);
-    const used = state._turnProduced?.[r.id] || 0;
-    html += `<div class="ins-grid">
-      <div class="ins-item"><div class="label">Уровень</div><div class="val">${factory.level}</div></div>
-      <div class="ins-item"><div class="label">Мощность</div><div class="val">${cap-used}/${cap} юн./ход</div></div>
-      <div class="ins-item"><div class="label">Износ</div><div class="val">${(factory.wear*100).toFixed(0)}%</div></div>
-      <div class="ins-item"><div class="label">Апгрейд</div><div class="val">$${fmt(upgCost)}</div></div>
-    </div>`;
+    const used = state._turnProduced?.[c.id] || 0;
+    html += '<div class=\"ins-grid\">';
+    html += '<div class=\"ins-item\"><div class=\"label\">Уровень</div><div class=\"val\">'+factory.level+'</div></div>';
+    html += '<div class=\"ins-item\"><div class=\"label\">Мощность</div><div class=\"val\">'+(cap-used)+'/'+cap+' ед./ход</div></div>';
+    html += '<div class=\"ins-item\"><div class=\"label\">Износ</div><div class=\"val\">'+(factory.wear*100).toFixed(0)+'%</div></div>';
+    html += '<div class=\"ins-item\"><div class=\"label\">Апгрейд</div><div class=\"val\">$'+fmt(upgCost)+'</div></div>';
+    html += '</div>';
   } else {
-    html += `<div class="muted small">Фабрики нет. Постройка: $${fmt(buildCost)}.</div>`;
+    html += '<div class=\"muted small\">Фабрики нет. Постройка: $'+fmt(buildCost)+'.</div>';
   }
 
-  html += `<div class="ins-actions">
-    <div class="row">
-      <button class="btn" id="btn-build-factory" ${(!r || !!factory || state.cash < buildCost)?'disabled':''}>Построить фабрику ($${fmt(buildCost)})</button>
-      <button class="btn" id="btn-upgrade-factory" ${(!factory || state.cash < upgCost)?'disabled':''}>Улучшить фабрику</button>
-    </div>`;
+  html += '<div class=\"ins-actions\"><div class=\"row\">';
+  html += '<button class=\"btn\" id=\"btn-build-factory\" '+((!c || !!factory || state.cash < buildCost)?'disabled':'')+'>Построить фабрику ($'+fmt(buildCost)+')</button>';
+  html += '<button class=\"btn\" id=\"btn-upgrade-factory\" '+((!factory || state.cash < upgCost)?'disabled':'')+'>Улучшить фабрику</button></div>';
 
   if(factory){
-    html += `<div class="ins-inline">
-      <label>Товар
-        <select id="prod-product">${PRODUCTS.map(p=>`<option value="${p.id}">${p.icon} ${p.name}</option>`).join('')}</select>
-      </label>
-      <label>Объём (юн.)
-        <input type="number" id="prod-qty" min="1" value="20" />
-      </label>
-      <button class="btn btn-primary" id="btn-produce">Произвести</button>
-    </div>
-    <div class="muted small" id="prod-info">—</div>`;
+    html += '<div class=\"ins-inline\"><label>Товар <select id=\"prod-product\">' + PRODUCTS.map(p=>'<option value=\"'+p.id+'\" '+((p.id===(window.__uiSelectedProduct||'consumer'))?'selected':'')+'>'+p.icon+' '+p.name+'</option>').join('') + '</select></label>';
+    html += '<label>Объём (ед.) <input type=\"number\" id=\"prod-qty\" min=\"1\" value=\"20\" /></label><button class=\"btn btn-primary\" id=\"btn-produce\">Произвести</button></div><div class=\"muted small\" id=\"prod-info\">-</div>';
   }
-  html += `</div>`;
+  html += '</div>';
 
-  html += `<div class="section-title">Склад и рынок региона</div>`;
-  html += `<table class="mini"><thead><tr><th>Товар</th><th>Цена рынка</th><th>Спрос</th><th>На складе</th><th>Себест.*</th></tr></thead><tbody>`;
+  html += '<div class=\"section-title\">Рынок страны</div><table class=\"mini\"><thead><tr><th>Товар</th><th>Цена рынка</th><th>Спрос</th><th>На складе</th><th>Себест.*</th></tr></thead><tbody>';
   for(const p of PRODUCTS){
-    const supply = state.marketSupply?.[r.id]?.[p.id] || r.demand[p.id];
-    const price = calcMarketPrice(r, p.id, supply);
-    const demand = calcDemandUnits(r, p.id, price, state);
-    const inv = state.inventory[r.id]?.[p.id] || 0;
-    const cogs = factory ? calcCOGS(r,p,factory.level,factory.wear,state) : calcCOGS(r,p,1,0,state);
-    html += `<tr><td>${p.icon} ${p.name}</td><td>$${price.toFixed(0)}</td><td>${demand}</td><td>${inv}</td><td>$${cogs.toFixed(0)}</td></tr>`;
+    const supply = state.marketSupply?.[c.id]?.[p.id] || c.demand[p.id];
+    const price = calcMarketPrice(c, p.id, supply);
+    const demand = calcDemandUnits(c, p.id, price, state);
+    const inv = state.inventory[c.id]?.[p.id] || 0;
+    const cogs = factory ? calcCOGS(c,p,factory.level,factory.wear,state) : calcCOGS(c,p,1,0,state);
+    html += '<tr><td>'+p.icon+' '+p.name+'</td><td>$'+price.toFixed(0)+'</td><td>'+demand+'</td><td>'+inv+'</td><td>$'+cogs.toFixed(0)+'</td></tr>';
   }
-  html += `</tbody></table><div class="muted small" style="margin-top:6px">*себестоимость при производстве в этом регионе (уровень/износ учитываются).</div>`;
+  html += '</tbody></table><div class=\"muted small\" style=\"margin-top:6px\">*себестоимость при производстве в этой стране (уровень/износ учитываются).</div>';
 
-  // quick sell
-  html += `<div class="section-title">Быстрая продажа со склада (в этом регионе)</div>
-    <div class="ins-inline">
-      <label>Товар <select id="sell-product">${PRODUCTS.map(p=>`<option value="${p.id}">${p.icon} ${p.name}</option>`).join('')}</select></label>
-      <label>Объём <input type="number" id="sell-qty" min="1" value="10" /></label>
-      <button class="btn" id="btn-sell">Продать</button>
-    </div>
-    <div class="muted small" id="sell-info">Продажа по текущей рыночной цене региона (с учётом спроса).</div>`;
+  html += '<div class=\"section-title\">Быстрая продажа со склада (в этой стране)</div><div class=\"ins-inline\">';
+  html += '<label>Товар <select id=\"sell-product\">' + PRODUCTS.map(p=>'<option value=\"'+p.id+'\" '+((p.id===(window.__uiSelectedProduct||'consumer'))?'selected':'')+'>'+p.icon+' '+p.name+'</option>').join('') + '</select></label>';
+  html += '<label>Объём <input type=\"number\" id=\"sell-qty\" min=\"1\" value=\"10\" /></label><button class=\"btn\" id=\"btn-sell\">Продать</button></div>';
+  html += '<div class=\"muted small\" id=\"sell-info\">Продажа по текущей рыночной цене страны (с учётом спроса).</div>';
 
-  // estimate from home
-  const homeId = state.homeRegionId;
-  if(homeId && homeId !== r.id){
-    html += `<div class="section-title">Прогноз доставки из дома (${getRegion(state.regions,homeId).name})</div>`;
-    html += `<table class="mini"><thead><tr><th>Товар</th><th>Транспорт</th><th>Профит/юн.</th><th>Маржа</th><th>ETA</th></tr></thead><tbody>`;
+  const homeId = state.homeCountryId;
+  if(homeId && homeId !== c.id){
+    const homeC = getCountry(state.countries, homeId);
+    html += '<div class=\"section-title\">Оценка доставки из базы ('+escapeHtml(homeC?.name||homeId)+')</div><table class=\"mini\"><thead><tr><th>Товар</th><th>Транспорт</th><th>Приб./ед.</th><th>Маржа</th><th>ETA</th></tr></thead><tbody>';
     for(const p of PRODUCTS){
-      const modes = allowedTransports(homeId, r.id, state.regions);
-      const mode = modes.includes('sea') ? 'sea' : modes[0];
-      if(!mode) continue;
-      const est = estimateUnitProfit(state, homeId, r.id, p.id, mode, 20);
+      const modes = allowedTransports(homeId, c.id, state.countries);
+      const mode = modes.includes('sea') ? 'sea' : (modes.includes('rail') ? 'rail' : (modes.includes('truck') ? 'truck' : modes[0]));
+      if(!mode){ html += '<tr><td>'+p.icon+' '+p.name+'</td><td colspan=\"4\" class=\"muted\">нет маршрута</td></tr>'; continue; }
+      const est = estimateUnitProfit(state, homeId, c.id, p.id, mode, 20);
       if(!est) continue;
       const cls = est.profit>=0 ? 'pnl-pos' : 'pnl-neg';
-      html += `<tr><td>${p.icon} ${p.name}</td><td>${TRANSPORT[mode].name}</td><td class="${cls}">${est.profit>=0?'+':''}$${est.profit.toFixed(1)}</td><td class="${cls}">${(est.margin*100).toFixed(1)}%</td><td>${est.turns} ход.</td></tr>`;
+      html += '<tr><td>'+p.icon+' '+p.name+'</td><td>'+TRANSPORT[mode].name+'</td><td class=\"'+cls+'\">'+(est.profit>=0?'+':'')+'$'+est.profit.toFixed(1)+'</td><td class=\"'+cls+'\">'+(est.margin*100).toFixed(1)+'%</td><td>'+est.turns+' ход.</td></tr>';
     }
-    html += `</tbody></table>`;
+    html += '</tbody></table>';
   }
-
   box.innerHTML = html;
 
-  // wire inspector actions
-  const buildBtn = document.getElementById('btn-build-factory');
-  if(buildBtn) buildBtn.onclick = ()=> handlers.onBuildFactory();
-  const upgBtn = document.getElementById('btn-upgrade-factory');
-  if(upgBtn) upgBtn.onclick = ()=> handlers.onUpgradeFactory();
-  const prodBtn = document.getElementById('btn-produce');
-  if(prodBtn) prodBtn.onclick = ()=> handlers.onProduce({ regionId: r.id, productId: val('prod-product'), units: num('prod-qty') });
-  const sellBtn = document.getElementById('btn-sell');
-  if(sellBtn) sellBtn.onclick = ()=> handlers.onSell({ regionId: r.id, productId: val('sell-product'), units: num('sell-qty') });
-
+  const buildBtn = document.getElementById('btn-build-factory'); if(buildBtn) buildBtn.onclick = ()=> handlers.onBuildFactory();
+  const upgBtn = document.getElementById('btn-upgrade-factory'); if(upgBtn) upgBtn.onclick = ()=> handlers.onUpgradeFactory();
+  const prodBtn = document.getElementById('btn-produce'); if(prodBtn) prodBtn.onclick = ()=> handlers.onProduce({ countryId: c.id, productId: val('prod-product'), units: num('prod-qty') });
+  const sellBtn = document.getElementById('btn-sell'); if(sellBtn) sellBtn.onclick = ()=> handlers.onSell({ countryId: c.id, productId: val('sell-product'), units: num('sell-qty') });
   ['prod-product','prod-qty'].forEach(id=>{
     const el=document.getElementById(id); if(!el) return;
-    el.addEventListener('change', ()=>refreshProdInfo(state, r.id));
-    el.addEventListener('input', ()=>refreshProdInfo(state, r.id));
+    el.addEventListener('change', ()=>{ window.__uiSelectedProduct = val('prod-product'); refreshProdInfo(state, c.id); refreshMap(state); });
+    el.addEventListener('input', ()=>refreshProdInfo(state, c.id));
   });
-  refreshProdInfo(state, r.id);
+  const sellProd = document.getElementById('sell-product'); if(sellProd) sellProd.addEventListener('change', ()=>{ window.__uiSelectedProduct = val('sell-product'); refreshMap(state); });
+  box.querySelectorAll('.neighbor-link[data-country]').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const id = btn.getAttribute('data-country');
+      if(id && handlers.onSelectCountry) handlers.onSelectCountry(id);
+    });
+  });
+  refreshProdInfo(state, c.id);
 }
 
-function refreshProdInfo(state, regionId){
+function refreshProdInfo(state, countryId){
   const el = document.getElementById('prod-info');
   if(!el) return;
-  const r = getRegion(state.regions, regionId);
+  const c = getCountry(state.countries, countryId);
   const productId = val('prod-product');
   const units = num('prod-qty');
   const p = getProduct(productId);
-  const f = state.factories.find(x=>x.regionId===regionId);
-  if(!r||!p||!f){ el.textContent='Нужна фабрика в выбранном регионе.'; return; }
+  const f = state.factories.find(x=>x.countryId===countryId);
+  if(!c||!p||!f){ el.textContent='Нужна фабрика в выбранной стране.'; return; }
   const cap = calcProductionCapacity(f.level,f.wear);
-  const used = state._turnProduced?.[regionId] || 0;
-  const cogs = calcCOGS(r,p,f.level,f.wear,state);
-  const total = cogs*units;
-  el.textContent = `Себест.: $${cogs.toFixed(1)}/юн. · Итого: $${fmt(total)} · Свободная мощность: ${cap-used}/${cap} юн.`;
+  const used = state._turnProduced?.[countryId] || 0;
+  const cogs = calcCOGS(c,p,f.level,f.wear,state);
+  el.textContent = 'Себест.: $'+cogs.toFixed(1)+'/ед. • Итого: $'+fmt(cogs*units)+' • Свободная мощность: '+(cap-used)+'/'+cap+' ед.';
 }
-
+/* ---------------- Ship controls ---------------- */
 function bindGlobalActions(handlers){
   document.getElementById('btn-next-turn').addEventListener('click', handlers.onEndTurn);
   document.getElementById('btn-ship').addEventListener('click', ()=>{
-    handlers.onShip({
-      from: val('ship-from'),
-      to: val('ship-to'),
-      productId: val('ship-product'),
-      mode: val('ship-mode'),
-      units: num('ship-qty'),
-    });
+    handlers.onShip({ from: val('ship-from'), to: val('ship-to'), productId: val('ship-product'), mode: val('ship-mode'), units: num('ship-qty') });
   });
   document.getElementById('btn-credit').addEventListener('click', handlers.onOpenCredit);
   document.getElementById('btn-credit-close').addEventListener('click', ()=>document.getElementById('credit-modal').classList.add('hidden'));
   document.getElementById('btn-take-loan').addEventListener('click', handlers.onTakeLoan);
   document.getElementById('btn-repay-loan').addEventListener('click', handlers.onRepayLoan);
   document.getElementById('btn-event-close').addEventListener('click', ()=>document.getElementById('event-modal').classList.add('hidden'));
-
-  ['ship-from','ship-to','ship-product','ship-mode','ship-qty'].forEach(id=>{
+  ['ship-from','ship-to','ship-product','ship-mode','ship-qty','ship-from-filter','ship-to-filter'].forEach(id=>{
     const el = document.getElementById(id);
-    el.addEventListener('change', ()=> refreshShipPreview(window.__gameState));
-    el.addEventListener('input', ()=> refreshShipPreview(window.__gameState));
+    if(!el) return;
+    el.addEventListener('change', ()=> { if(id==='ship-from-filter'||id==='ship-to-filter') renderShipControls(window.__gameState, true); else refreshShipPreview(window.__gameState); });
+    el.addEventListener('input', ()=> { if(id==='ship-from-filter'||id==='ship-to-filter') renderShipControls(window.__gameState, true); else refreshShipPreview(window.__gameState); });
   });
 }
 
-function renderShipControls(state){
+function renderShipControls(state, keepSelection=false){
   window.__gameState = state;
-  fillSelect('ship-from', state.regions.map(r=>({value:r.id,label:r.name})), state.homeRegionId);
-  const defaultTo = state.selectedRegionId !== state.homeRegionId ? state.selectedRegionId : state.regions.find(r=>r.id!==state.homeRegionId)?.id;
-  fillSelect('ship-to', state.regions.map(r=>({value:r.id,label:r.name})), defaultTo);
-  fillSelect('ship-product', PRODUCTS.map(p=>({value:p.id,label:`${p.icon} ${p.name}`})));
-  refreshShipModeOptions(state);
+  if(!state) return;
+  const fromFilter = (document.getElementById('ship-from-filter')?.value || '').trim().toLowerCase();
+  const toFilter = (document.getElementById('ship-to-filter')?.value || '').trim().toLowerCase();
+  const prevFrom = keepSelection ? val('ship-from') : null;
+  const prevTo = keepSelection ? val('ship-to') : null;
+  const prevProd = keepSelection ? val('ship-product') : null;
+  const prevMode = keepSelection ? val('ship-mode') : null;
+  const fromDefault = prevFrom || state.homeCountryId;
+  const toDefault = prevTo || (state.selectedCountryId !== state.homeCountryId ? state.selectedCountryId : (state.countries.find(c=>c.id!==state.homeCountryId)?.id || state.homeCountryId));
+  fillCountrySelect('ship-from', state.countries, fromFilter, fromDefault);
+  fillCountrySelect('ship-to', state.countries, toFilter, toDefault);
+  fillSelect('ship-product', PRODUCTS.map(p=>({value:p.id,label:p.icon+' '+p.name})), prevProd || window.__uiSelectedProduct || 'consumer');
+  refreshShipModeOptions(state, prevMode);
   refreshShipPreview(state);
 }
 
-function refreshShipModeOptions(state){
+function fillCountrySelect(id, countries, filter, selectedValue){
+  const el = document.getElementById(id);
+  if(!el) return;
+  const prev = selectedValue ?? el.value;
+  const f = (filter||'').toLowerCase();
+  const groups = {};
+  for(const mr of MACRO_REGION_LIST){ groups[mr.id] = { label: mr.name, items: [] }; }
+  for(const c of countries){
+    if(f && !c.name.toLowerCase().includes(f) && !c.id.toLowerCase().includes(f)) continue;
+    const g = groups[c.macroRegion] || (groups[c.macroRegion] = {label:c.macroRegion, items:[]});
+    g.items.push(c);
+  }
+  let html = '';
+  for(const mr of MACRO_REGION_LIST){
+    const g = groups[mr.id];
+    if(!g || !g.items.length) continue;
+    html += '<optgroup label="'+escapeHtml(g.label)+'">';
+    for(const c of g.items){ html += '<option value="'+c.id+'">'+escapeHtml(c.name)+'</option>'; }
+    html += '</optgroup>';
+  }
+  if(!html) html = '<option value=\"\">Ничего не найдено</option>';
+  el.innerHTML = html;
+  if(Array.from(el.options).some(o=>o.value===prev)) el.value = prev;
+}
+/* eslint-disable no-unused-vars */
+function _unusedFillSelect(){}
+function fillSelect(id, options, selectedValue){
+  const el = document.getElementById(id);
+  if(!el) return;
+  const prev = selectedValue ?? el.value;
+  el.innerHTML = options.map(o=>'<option value="'+o.value+'">'+escapeHtml(o.label)+'</option>').join('');
+  if(options.some(o=>String(o.value)===String(prev))) el.value = prev;
+}
+
+function refreshShipModeOptions(state, prevMode=null){
   if(!state) return;
   const from = val('ship-from');
   const to = val('ship-to');
-  const modes = (from && to && from!==to) ? allowedTransports(from,to,state.regions) : [];
-  const prev = val('ship-mode');
-  const opts = modes.length ? modes.map(m=>({value:m,label:`${TRANSPORT[m].icon} ${TRANSPORT[m].name} (вмест. ${TRANSPORT[m].capacity})`})) : [{value:'',label:'Нет доступных маршрутов'}];
+  const modes = (from && to && from!==to) ? allowedTransports(from,to,state.countries) : [];
+  const prev = prevMode || val('ship-mode');
+  const opts = modes.length ? modes.map(m=>({value:m,label:TRANSPORT[m].icon+' '+TRANSPORT[m].name+' (вмест. '+TRANSPORT[m].capacity+')'})) : [{value:'',label:'Нет доступных маршрутов'}];
   fillSelect('ship-mode', opts, prev && modes.includes(prev) ? prev : (opts[0]?.value||''));
 }
 
@@ -1228,56 +1549,49 @@ function refreshShipPreview(state){
   const from = val('ship-from'); const to = val('ship-to'); const productId = val('ship-product'); const mode = val('ship-mode');
   const units = num('ship-qty');
   const el = document.getElementById('ship-preview');
-  if(!from||!to||from===to||!mode||!productId||!(units>0)){ el.textContent='Выберите маршрут, товар и объём.'; return; }
+  if(!el) return;
+  if(!from||!to||!productId||!(units>0)){ el.textContent='Выберите маршрут, товар и объём.'; return; }
+  if(from===to){ el.textContent='Отгрузка внутри страны: используйте продажу со склада в инспекторе.'; return; }
+  if(!mode){ el.textContent='Нет доступного транспорта для этого маршрута (проверьте порт/ЖД/сухопутную связь).'; return; }
   const est = estimateUnitProfit(state, from, to, productId, mode, units);
   if(!est){ el.textContent='Нет данных для оценки.'; return; }
   const totalProfit = est.profit * units;
   const cls = totalProfit>=0 ? 'pnl-pos' : 'pnl-neg';
-  el.innerHTML = `Цена рынка: $${est.price.toFixed(0)} · Себест.: $${est.cogs.toFixed(0)} · Логистика: $${est.logistics.toFixed(1)} · Пошлина: $${est.tariff.toFixed(1)} · Налог: $${est.tax.toFixed(1)}<br>
-  <span class="${cls}">Ожид. прибыль: ${totalProfit>=0?'+':''}$${fmt(totalProfit)} (${(est.margin*100).toFixed(1)}% маржа) · ETA ${est.turns} ход. · Риск потерь ${(est.risk*100).toFixed(1)}%</span>`;
+  el.innerHTML = 'Цена рынка: $'+est.price.toFixed(0)+' • Себест.: $'+est.cogs.toFixed(0)+' • Логистика: $'+est.logistics.toFixed(1)+' • Пошлина: $'+est.tariff.toFixed(1)+' • Налог: $'+est.tax.toFixed(1)+'<br><span class="'+cls+'">Ожид. прибыль: '+(totalProfit>=0?'+':'')+'$'+fmt(totalProfit)+' ('+(est.margin*100).toFixed(1)+'% маржа) • ETA '+est.turns+' ход. • Риск потерь '+(est.risk*100).toFixed(1)+'%</span>';
 }
-
+/* ---------------- Logs / PnL / Modals ---------------- */
 function renderLog(state){
   const box = document.getElementById('log-box');
-  if(!state.log.length){ box.innerHTML = '<div class="muted">Пока пусто.</div>'; return; }
-  box.innerHTML = state.log.map(e=>`<div class="log-entry ${e.type}"><span class="t">[T${e.turn}]</span><span class="msg">${escapeHtml(e.text)}</span></div>`).join('');
+  if(!state.log.length){ box.innerHTML = '<div class=\"muted\">Пока пусто.</div>'; return; }
+  box.innerHTML = state.log.map(e=>'<div class=\"log-entry '+e.type+'\"><span class=\"t\">[T'+e.turn+']</span><span class=\"msg\">'+escapeHtml(e.text)+'</span></div>').join('');
 }
-
 function renderShipments(state){
   const box = document.getElementById('shipments-box');
-  if(!state.shipments.length){ box.innerHTML = '<div class="muted">Нет активных поставок.</div>'; return; }
+  if(!state.shipments.length){ box.innerHTML = '<div class=\"muted\">Нет активных доставок.</div>'; return; }
   box.innerHTML = state.shipments.map(s=>{
-    const from=getRegion(state.regions,s.from); const to=getRegion(state.regions,s.to); const p=getProduct(s.productId);
-    return `<div class="log-entry info"><span class="t">ETA ${s.etaTurns}</span><span class="msg">${p.icon} ${p.name}: ${s.units} юн. · ${from.name} → ${to.name} · ${TRANSPORT[s.mode].name}</span></div>`;
+    const from=getCountry(state.countries,s.from); const to=getCountry(state.countries,s.to); const p=getProduct(s.productId);
+    return '<div class=\"log-entry info\"><span class=\"t\">ETA '+s.etaTurns+'</span><span class=\"msg\">'+p.icon+' '+p.name+': '+s.units+' ед. • '+escapeHtml(from?.name||s.from)+' → '+escapeHtml(to?.name||s.to)+' • '+TRANSPORT[s.mode].name+'</span></div>';
   }).join('');
 }
-
 function renderPnL(state){
   const box = document.getElementById('pnl-box');
   const r = state.lastFinishedReport;
-  if(!r){ box.innerHTML = '<div class="muted">Завершите ход, чтобы увидеть отчёт.</div>'; drawChart(state); return; }
-  const pnl = {
-    revenue:r.revenue, cogs:r.cogs, logistics:r.logistics, tariffs:r.tariffs, storage:r.storage, upkeep:r.upkeep, interest:r.interest||0, other:r.other||0,
-    gross:r.revenue-r.cogs-r.logistics-r.tariffs,
-    tax:r.tax||0
-  };
+  if(!r){ box.innerHTML = '<div class=\"muted\">Завершите ход, чтобы увидеть отчёт.</div>'; drawChart(state); return; }
+  const pnl = { revenue:r.revenue, cogs:r.cogs, logistics:r.logistics, tariffs:r.tariffs, storage:r.storage, upkeep:r.upkeep, interest:r.interest||0, other:r.other||0, gross:r.revenue-r.cogs-r.logistics-r.tariffs, tax:r.tax||0 };
   pnl.operating = pnl.gross - pnl.storage - pnl.upkeep - pnl.interest - pnl.other;
   pnl.net = r.net;
-  box.innerHTML = `
-    <div class="pnl-row"><span>Выручка</span><span class="pnl-pos">+$${fmt(pnl.revenue)}</span></div>
-    <div class="pnl-row"><span>Себестоимость (производство)</span><span class="pnl-neg">-$${fmt(pnl.cogs)}</span></div>
-    <div class="pnl-row"><span>Логистика</span><span class="pnl-neg">-$${fmt(pnl.logistics)}</span></div>
-    <div class="pnl-row"><span>Пошлины</span><span class="pnl-neg">-$${fmt(pnl.tariffs)}</span></div>
-    <div class="pnl-row"><span>Хранение</span><span class="pnl-neg">-$${fmt(pnl.storage)}</span></div>
-    <div class="pnl-row"><span>Содержание фабрик</span><span class="pnl-neg">-$${fmt(pnl.upkeep)}</span></div>
-    <div class="pnl-row"><span>Проценты по кредиту</span><span class="pnl-neg">-$${fmt(pnl.interest)}</span></div>
-    <div class="pnl-row"><span>Прочие (штрафы/события)</span><span class="pnl-neg">-$${fmt(pnl.other)}</span></div>
-    <div class="pnl-row"><span>Налог на прибыль</span><span class="pnl-neg">-$${fmt(pnl.tax)}</span></div>
-    <div class="pnl-row total"><span>Чистая прибыль</span><span class="${pnl.net>=0?'pnl-pos':'pnl-neg'}">${pnl.net>=0?'+':''}$${fmt(pnl.net)}</span></div>
-  `;
+  box.innerHTML = '<div class=\"pnl-row\"><span>Выручка</span><span class=\"pnl-pos\">+$'+fmt(pnl.revenue)+'</span></div>'
+    + '<div class=\"pnl-row\"><span>Себестоимость (производство)</span><span class=\"pnl-neg\">-$'+fmt(pnl.cogs)+'</span></div>'
+    + '<div class=\"pnl-row\"><span>Логистика</span><span class=\"pnl-neg\">-$'+fmt(pnl.logistics)+'</span></div>'
+    + '<div class=\"pnl-row\"><span>Пошлины</span><span class=\"pnl-neg\">-$'+fmt(pnl.tariffs)+'</span></div>'
+    + '<div class=\"pnl-row\"><span>Хранение</span><span class=\"pnl-neg\">-$'+fmt(pnl.storage)+'</span></div>'
+    + '<div class=\"pnl-row\"><span>Содержание фабрик</span><span class=\"pnl-neg\">-$'+fmt(pnl.upkeep)+'</span></div>'
+    + '<div class=\"pnl-row\"><span>Проценты по кредиту</span><span class=\"pnl-neg\">-$'+fmt(pnl.interest)+'</span></div>'
+    + '<div class=\"pnl-row\"><span>Прочее (потери/события)</span><span class=\"pnl-neg\">-$'+fmt(pnl.other)+'</span></div>'
+    + '<div class=\"pnl-row\"><span>Налог на прибыль</span><span class=\"pnl-neg\">-$'+fmt(pnl.tax)+'</span></div>'
+    + '<div class=\"pnl-row total\"><span>Чистая прибыль</span><span class=\"'+(pnl.net>=0?'pnl-pos':'pnl-neg')+'\">'+(pnl.net>=0?'+':'')+'$'+fmt(pnl.net)+'</span></div>';
   drawChart(state);
 }
-
 let cashChart = null;
 function drawChart(state){
   const canvas = document.getElementById('chart-cash');
@@ -1294,15 +1608,9 @@ function drawChart(state){
       {label:'Капитализация', data:worth, borderColor:'#f5c86a', backgroundColor:'rgba(245,200,106,.08)', tension:.25, yAxisID:'y'},
       {label:'Чистая прибыль', data:net, type:'bar', backgroundColor:'rgba(78,203,113,.35)', borderColor:'#4ecb71', yAxisID:'y1'}
     ]},
-    options:{
-      responsive:true, animation:false, interaction:{mode:'index',intersect:false},
+    options:{ responsive:true, animation:false, interaction:{mode:'index',intersect:false},
       plugins:{legend:{labels:{color:'#c8d6e8', boxWidth:10}}},
-      scales:{
-        x:{ticks:{color:'#9fb0c7'}, grid:{color:'#243044'}},
-        y:{ticks:{color:'#9fb0c7'}, grid:{color:'#243044'}},
-        y1:{position:'right', ticks:{color:'#8ea3bd'}, grid:{drawOnChartArea:false}}
-      }
-    }
+      scales:{ x:{ticks:{color:'#9fb0c7'}, grid:{color:'#243044'}}, y:{ticks:{color:'#9fb0c7'}, grid:{color:'#243044'}}, y1:{position:'right', ticks:{color:'#8ea3bd'}, grid:{drawOnChartArea:false}} } }
   });
 }
 
@@ -1313,61 +1621,32 @@ function showToast(msg, type='info'){
   clearTimeout(showToast._t);
   showToast._t = setTimeout(()=>el.classList.add('hidden'), 2600);
 }
-
 function showEventModal(ev){
   if(!ev) return;
   document.getElementById('event-title').textContent = ev.title;
   document.getElementById('event-text').textContent = ev.text;
-  document.getElementById('event-effect').innerHTML = `<div class="pnl-row"><span>Тип</span><span>${escapeHtml(ev.kind)}</span></div>
-    <div class="pnl-row"><span>Длительность</span><span>${ev.turnsLeft} ход(а)</span></div>
-    <div class="pnl-row"><span>Масштаб</span><span>${ev.regionId ? 'Региональный' : 'Глобальный'}</span></div>`;
+  document.getElementById('event-effect').innerHTML = '<div class=\"pnl-row\"><span>Тип</span><span>'+escapeHtml(ev.kind)+'</span></div><div class=\"pnl-row\"><span>Масштаб</span><span>'+escapeHtml(ev.scope||'')+'</span></div><div class=\"pnl-row\"><span>Длительность</span><span>'+ev.turnsLeft+' ход(а)</span></div>';
   document.getElementById('event-modal').classList.remove('hidden');
 }
-
 function showCreditModal(state){
   const m = document.getElementById('credit-modal');
   const info = document.getElementById('credit-info');
   const loan = state.loan;
-  info.innerHTML = `
-    <div class="pnl-row"><span>Доступный кредит</span><span>$${fmt(CREDIT.amount)}</span></div>
-    <div class="pnl-row"><span>Ставка</span><span>${(CREDIT.interestPerTurn*100).toFixed(0)}% за квартал</span></div>
-    <div class="pnl-row"><span>Текущий долг</span><span class="${loan?'pnl-neg':'pnl-pos'}">${loan ? '$'+fmt(loan.principal) : 'нет'}</span></div>
-    <div class="pnl-row"><span>Проценты за ход (если есть долг)</span><span class="pnl-neg">${loan ? '-$'+fmt(loan.principal*loan.interestPerTurn) : '$0'}</span></div>
-    <div class="pnl-row"><span>Кэш сейчас</span><span>${fmtMoney(state.cash)}</span></div>
-  `;
+  info.innerHTML = '<div class=\"pnl-row\"><span>Доступен кредит</span><span>$'+fmt(CREDIT.amount)+'</span></div><div class=\"pnl-row\"><span>Ставка</span><span>'+(CREDIT.interestPerTurn*100).toFixed(0)+'% за квартал</span></div><div class=\"pnl-row\"><span>Текущий долг</span><span class=\"'+(loan?'pnl-neg':'pnl-pos')+'\">'+(loan?'$'+fmt(loan.principal):'нет')+'</span></div><div class=\"pnl-row\"><span>Проценты за ход</span><span class=\"pnl-neg\">'+(loan?'-$'+fmt(loan.principal*loan.interestPerTurn):'')+'</span></div><div class=\"pnl-row\"><span>Кэш сейчас</span><span>'+fmtMoney(state.cash)+'</span></div>';
   document.getElementById('btn-take-loan').disabled = !!(loan && loan.principal>0);
   const canRepay = !!(loan && loan.principal>0 && state.cash >= loan.principal && (state.turn - loan.takenTurn) >= (loan.minTurns||0));
   document.getElementById('btn-repay-loan').disabled = !canRepay;
   m.classList.remove('hidden');
 }
-
 function showGameOver(state){
   if(!state.gameOver) return;
   const m = document.getElementById('gameover-modal');
   m.classList.remove('hidden');
   document.getElementById('go-title').textContent = state.gameOver.type==='win' ? 'Победа!' : 'Банкротство';
   document.getElementById('go-reason').textContent = state.gameOver.reason;
-  const worth = netWorth(state);
-  const share = globalMarketShare(state);
-  document.getElementById('go-stats').innerHTML = `
-    <div class="pnl-row"><span>Период</span><span>${labelFor(state.year,state.quarter)}</span></div>
-    <div class="pnl-row"><span>Кэш</span><span>${fmtMoney(state.cash)}</span></div>
-    <div class="pnl-row"><span>Капитализация</span><span>${fmtMoney(worth)}</span></div>
-    <div class="pnl-row"><span>Доля рынка</span><span>${(share*100).toFixed(2)}%</span></div>
-  `;
+  document.getElementById('go-stats').innerHTML = '<div class=\"pnl-row\"><span>Период</span><span>'+labelFor(state.year,state.quarter)+'</span></div><div class=\"pnl-row\"><span>Кэш</span><span>'+fmtMoney(state.cash)+'</span></div><div class=\"pnl-row\"><span>Капитализация</span><span>'+fmtMoney(netWorth(state))+'</span></div><div class=\"pnl-row\"><span>Доля рынка</span><span>'+(globalMarketShare(state)*100).toFixed(2)+'%</span></div>';
 }
-
-function bindRestart(handler){
-  document.getElementById('btn-restart').onclick = handler;
-}
-
-function fillSelect(id, options, selectedValue){
-  const el = document.getElementById(id);
-  if(!el) return;
-  const prev = selectedValue ?? el.value;
-  el.innerHTML = options.map(o=>`<option value="${o.value}">${escapeHtml(o.label)}</option>`).join('');
-  if(options.some(o=>String(o.value)===String(prev))) el.value = prev;
-}
+function bindRestart(handler){ document.getElementById('btn-restart').onclick = handler; }
 
 function val(id){ const el=document.getElementById(id); return el?el.value:''; }
 function num(id){ const el=document.getElementById(id); return el?Number(el.value):0; }
@@ -1377,13 +1656,13 @@ function escapeHtml(s){ return String(s).replace(/[&<>"']/g, m=>({ '&':'&amp;','
 // ===== js/main.js =====
 
 let state = null;
-const startMode = { active: true, regionId: null };
+const startMode = { active: true, countryId: null };
 
-function startGame(homeRegionId, industryId){
-  state = createInitialState(homeRegionId, industryId);
+function startGame(homeCountryId, industryId){
+  state = createInitialState(homeCountryId, industryId);
   window.__gameState = state;
   startMode.active = false;
-  startMode.regionId = null;
+  startMode.countryId = null;
   clearStartModeMap();
   lockGameControls(false);
   setupMap(state, handlers);
@@ -1391,43 +1670,38 @@ function startGame(homeRegionId, industryId){
 }
 
 const handlers = {
-  onStart(homeRegionId, industryId){
-    startGame(homeRegionId, industryId);
+  onStart(homeCountryId, industryId){
+    startGame(homeCountryId, industryId);
   },
-  onStartGame(regionId, industryId){
+  onStartGame(countryId, industryId){
     document.getElementById('start-modal').classList.add('hidden');
-    startGame(regionId, industryId);
+    startGame(countryId, industryId);
   },
-  onChooseRegion(id){
-    const regionId = id || startMode.regionId;
-    if(!startMode.active || !regionId) return;
-    startMode.regionId = regionId;
-    openIndustryModal(regionId, handlers);
+  onChooseCountry(id){
+    const countryId = id || startMode.countryId;
+    if(!startMode.active || !countryId) return;
+    startMode.countryId = countryId;
+    openIndustryModal(countryId, handlers);
   },
   onBackToMap(){
     document.getElementById('start-modal').classList.add('hidden');
   },
-  onSelectRegion(id){
+  onSelectCountry(id){
     if(startMode.active){
-      startMode.regionId = id;
+      startMode.countryId = id;
       renderStartMap(id);
       renderSetupInspector(id, handlers);
       return;
     }
     if(!state) return;
-    state.selectedRegionId = id;
+    state.selectedCountryId = id;
     renderAll(state, handlers);
   },
-  onHoverRegion(id){
+  onHoverCountry(id){
     if(!startMode.active) return;
-    startMode.regionId = id;
+    startMode.countryId = id;
     renderStartMap(id);
     renderSetupInspector(id, handlers);
-  },
-  onRegionDblClick(id){
-    if(!startMode.active) return;
-    startMode.regionId = id;
-    openIndustryModal(id, handlers);
   },
   onEndTurn(){
     if(!state || state.gameOver) return;
@@ -1439,38 +1713,38 @@ const handlers = {
       showGameOver(state);
     } else {
       const n = state.lastFinishedReport?.net ?? 0;
-      showToast(`Ход завершён. Чистая прибыль: ${n>=0?'+':''}$${Math.round(n).toLocaleString('ru-RU')}`, n>=0?'good':'bad');
+      showToast('Ход завершён. Чистая прибыль: ' + (n>=0?'+':'') + '$' + Math.round(n).toLocaleString('ru-RU'), n>=0?'good':'bad');
     }
   },
-  onProduce({regionId, productId, units}){
+  onProduce({countryId, productId, units}){
     if(!state) return;
-    const r = produce(state, regionId, productId, units);
-    if(!r.ok) showToast(r.msg, 'bad'); else showToast(`Произведено: ${units} юн.`, 'good');
+    const r = produce(state, countryId, productId, units);
+    if(!r.ok) showToast(r.msg, 'bad'); else showToast('Произведено: ' + units + ' ед.', 'good');
     renderAll(state, handlers);
   },
   onShip({from,to,productId,mode,units}){
     if(!state) return;
     const r = ship(state,{from,to,productId,mode,units});
-    if(!r.ok) showToast(r.msg,'bad'); else showToast(`Партия отправлена. ETA ${r.eta} ход.`, 'good');
+    if(!r.ok) showToast(r.msg,'bad'); else showToast('Груз отправлен. ETA ' + r.eta + ' ход.', 'good');
     renderAll(state, handlers);
   },
   onBuildFactory(){
     if(!state) return;
-    const r = buildFactory(state, state.selectedRegionId);
+    const r = buildFactory(state, state.selectedCountryId);
     if(!r.ok) showToast(r.msg,'bad'); else showToast('Фабрика построена.', 'good');
     renderAll(state, handlers);
   },
   onUpgradeFactory(){
     if(!state) return;
-    const r = upgradeFactory(state, state.selectedRegionId);
+    const r = upgradeFactory(state, state.selectedCountryId);
     if(!r.ok) showToast(r.msg,'bad'); else showToast('Фабрика улучшена.', 'good');
     renderAll(state, handlers);
   },
-  onSell({regionId, productId, units}){
+  onSell({countryId, productId, units}){
     if(!state) return;
-    if(!regionId){ showToast('Выберите регион.', 'bad'); return; }
-    const r = sellFromInventory(state, regionId, productId, units);
-    if(!r.ok) showToast(r.msg,'bad'); else showToast(`Продано ${r.sold} юн. по $${r.price.toFixed(0)} (+$${Math.round(r.revenue).toLocaleString('ru-RU')})`, 'good');
+    if(!countryId){ showToast('Выберите страну.', 'bad'); return; }
+    const r = sellFromInventory(state, countryId, productId, units);
+    if(!r.ok) showToast(r.msg,'bad'); else showToast('Продано ' + r.sold + ' ед. по $' + r.price.toFixed(0) + ' (+$' + Math.round(r.revenue).toLocaleString('ru-RU') + ')', 'good');
     renderAll(state, handlers);
   },
   onOpenCredit(){
@@ -1494,12 +1768,13 @@ const handlers = {
 function enterStartMode(){
   state = null;
   window.__gameState = null;
+  window.__startCountriesList = COUNTRIES;
   startMode.active = true;
-  startMode.regionId = null;
+  startMode.countryId = null;
   document.getElementById('gameover-modal').classList.add('hidden');
   document.getElementById('start-modal').classList.add('hidden');
   lockGameControls(true);
-  setMapHint('Шаг 1: Выберите стартовый регион на карте для строительства первой фабрики');
+  setMapHint('Шаг 1: выберите стартовую страну на карте (колесо — зум, перетаскивание — движение карты)');
   renderStartMap(null);
   resetSetupInspector();
 }

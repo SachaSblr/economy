@@ -1,28 +1,28 @@
-﻿import { GAME, PRODUCTS, REGIONS, TRANSPORT, FACTORY, WAREHOUSE, INDUSTRIES, CREDIT } from './config.js';
-import { getRegion, getProduct, calcCOGS, calcLogisticsCost, calcTariffCost, calcDeliveryTurns, calcDeliveryRisk, calcMarketPrice, calcDemandUnits, calcStorageCost, calcFactoryUpkeep, calcProductionCapacity, calcTurnPnL, regionMarketShare, globalMarketShare, netWorth, allowedTransports, inventoryUnitsValue } from './economy.js';
+import { GAME, PRODUCTS, COUNTRIES, TRANSPORT, FACTORY, WAREHOUSE, INDUSTRIES, CREDIT, MACRO_REGIONS } from './config.js';
+import { getCountry, getProduct, calcCOGS, calcLogisticsCost, calcTariffCost, calcDeliveryTurns, calcDeliveryRisk, calcMarketPrice, calcDemandUnits, calcStorageCost, calcFactoryUpkeep, calcProductionCapacity, calcTurnPnL, globalMarketShare, netWorth, allowedTransports, inventoryUnitsValue } from './economy.js';
 import { rollEvent } from './events.js';
 
 function deepClone(obj){ return JSON.parse(JSON.stringify(obj)); }
 
-export function createInitialState(homeRegionId, industryId){
-  const regions = deepClone(REGIONS);
+export function createInitialState(homeCountryId, industryId){
+  const countries = deepClone(COUNTRIES);
   const industry = INDUSTRIES.find(i=>i.id===industryId) || INDUSTRIES[0];
   const startCash = industry.startCash;
   const state = {
     turn: 1, year: GAME.startYear, quarter: GAME.startQuarter,
     cash: startCash,
-    homeRegionId,
+    homeCountryId,
     industryId: industry.id,
-    regions,
+    countries,
     factories: [],
     inventory: {},
     shipments: [],
-    competitors: createCompetitors(regions),
+    competitors: createCompetitors(countries),
     marketSupply: {},
     lastTurnReport: emptyReport(),
     history: [],
     log: [],
-    selectedRegionId: homeRegionId,
+    selectedCountryId: homeCountryId,
     gameOver: null,
     activeEvents: [],
     pendingEvent: null,
@@ -30,35 +30,57 @@ export function createInitialState(homeRegionId, industryId){
     insolventTurns: 0,
     _turnProduced: {},
   };
-  for(const r of regions){
-    state.inventory[r.id] = {};
-    for(const p of PRODUCTS) state.inventory[r.id][p.id] = 0;
+  for(const c of countries){
+    state.inventory[c.id] = { raw:0, consumer:0, tech:0 };
   }
   const factoryCost = industry.factoryCost;
-  state.factories.push({ regionId: homeRegionId, level: 1, wear: 0 });
+  state.factories.push({ countryId: homeCountryId, level: 1, wear: 0 });
   state.cash -= factoryCost; // first factory bought
   recomputeMarketSupply(state);
-  addLog(state, `Компания "${industry.name}" основана в регионе ${getRegion(regions, homeRegionId).name}.`, 'good');
+  addLog(state, `Компания "${industry.name}" основана в стране ${getCountry(countries, homeCountryId).name}.`, 'good');
   addLog(state, `Стартовый капитал: $${fmt(startCash)}. Первая фабрика построена (-$${fmt(factoryCost)}).`, 'info');
-  addLog(state, `Единица товара = 100 кг. Ход = квартал.`, 'info');
+  addLog(state, `Единица товара = 100 кг. Ход = квартал. Кликните по любой стране на карте для торговли.`, 'info');
   return state;
 }
 
-function createCompetitors(regions){
-  return [
-    { id:'nova', name:'NovaTrade', aggression:0.35, share:{ eu:0.25, as:0.20, na:0.30, sa:0.15, af:0.10, oc:0.20 } },
-    { id:'orion', name:'Orion Logistics', aggression:0.25, share:{ eu:0.20, as:0.25, na:0.15, sa:0.20, af:0.15, oc:0.15 } },
+function createCompetitors(countries){
+  const specs = [
+    { id:'nova',  name:'NovaTrade',        focus:'all',  aggression:0.34 },
+    { id:'orion', name:'Orion Logistics',  focus:'na_eu',aggression:0.28 },
+    { id:'atlas', name:'Atlas Heavy',      focus:'raw',  aggression:0.26 },
+    { id:'silk',  name:'SilkWay Corp',     focus:'as',   aggression:0.30 },
   ];
+  return specs.map(s=>{
+    const share = {};
+    for(const c of countries){
+      let base = 0.10;
+      if(s.focus==='as' && c.macroRegion==='as') base = 0.22;
+      if(s.focus==='na_eu' && (c.macroRegion==='na' || c.macroRegion==='eu')) base = 0.20;
+      if(s.focus==='raw' && (c.macroRegion==='af' || c.macroRegion==='sa')) base = 0.20;
+      if(s.focus==='all') base = 0.12;
+      // bigger/richer markets attract more competitor presence
+      const marketSize = (c.demand.raw + c.demand.consumer + c.demand.tech) / 600;
+      const v = base * (0.75 + Math.min(0.7, marketSize*0.25));
+      share[c.id] = +clamp(v + (hashFloat(s.id+c.id)-0.5)*0.04, 0.04, 0.32).toFixed(3);
+    }
+    return { id:s.id, name:s.name, aggression:s.aggression, focus:s.focus, share };
+  });
+}
+
+function hashFloat(str){
+  let h = 2166136261;
+  for(let i=0;i<str.length;i++){ h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return ((h>>>0) % 1000) / 1000;
 }
 
 export function emptyReport(){
   return { revenue:0,cogs:0,logistics:0,tariffs:0,storage:0,upkeep:0,interest:0,other:0,net:0,tax:0,
-    salesByRegion:{}, playerSoldByRegion:{}, totalSoldByRegion:{}, details:[] };
+    salesByCountry:{}, playerSoldByCountry:{}, totalSoldByCountry:{}, details:[] };
 }
 
 export function addLog(state, text, type='info'){
   state.log.unshift({ turn: state.turn, text, type, ts: Date.now() });
-  if(state.log.length>120) state.log.length=120;
+  if(state.log.length>160) state.log.length=160;
 }
 
 export function industryFactoryCost(state){
@@ -66,26 +88,26 @@ export function industryFactoryCost(state){
   return ind.factoryCost;
 }
 
-export function buildFactory(state, regionId){
+export function buildFactory(state, countryId){
   if(state.gameOver) return {ok:false, msg:'Игра завершена.'};
-  if(state.factories.find(f=>f.regionId===regionId)) return {ok:false, msg:'В этом регионе уже есть фабрика.'};
+  if(state.factories.find(f=>f.countryId===countryId)) return {ok:false, msg:'В этой стране уже есть фабрика.'};
   const cost = industryFactoryCost(state);
   if(state.cash < cost) return {ok:false, msg:'Недостаточно денег для строительства.'};
   state.cash -= cost;
-  state.factories.push({regionId, level:1, wear:0});
-  addLog(state, `Построена фабрика в регионе ${getRegion(state.regions,regionId).name} (-$${fmt(cost)}).`, 'info');
+  state.factories.push({countryId, level:1, wear:0});
+  addLog(state, `Построена фабрика в стране ${getCountry(state.countries,countryId).name} (-$${fmt(cost)}).`, 'info');
   return {ok:true};
 }
 
-export function upgradeFactory(state, regionId){
-  const f = state.factories.find(x=>x.regionId===regionId);
+export function upgradeFactory(state, countryId){
+  const f = state.factories.find(x=>x.countryId===countryId);
   if(!f) return {ok:false, msg:'Сначала постройте фабрику.'};
   const cost = calcFactoryUpgradeCostFor(f.level, state);
   if(state.cash < cost) return {ok:false, msg:'Недостаточно денег для улучшения.'};
   state.cash -= cost;
   f.level += 1;
   f.wear = Math.max(0, f.wear - 0.1);
-  addLog(state, `Фабрика в ${getRegion(state.regions,regionId).name} улучшена до ур. ${f.level} (-$${fmt(cost)}).`, 'good');
+  addLog(state, `Фабрика в ${getCountry(state.countries,countryId).name} улучшена до ур. ${f.level} (-$${fmt(cost)}).`, 'good');
   return {ok:true};
 }
 
@@ -95,27 +117,27 @@ export function calcFactoryUpgradeCostFor(level, state){
   return Math.round(base * Math.pow(FACTORY.upgradeCostMult, level-1) * 0.7);
 }
 
-export function produce(state, regionId, productId, units){
+export function produce(state, countryId, productId, units){
   if(state.gameOver) return {ok:false, msg:'Игра завершена.'};
   units = Math.floor(Number(units));
   if(!(units>0)) return {ok:false, msg:'Укажите количество.'};
-  const f = state.factories.find(x=>x.regionId===regionId);
-  if(!f) return {ok:false, msg:'В регионе нет фабрики.'};
+  const f = state.factories.find(x=>x.countryId===countryId);
+  if(!f) return {ok:false, msg:'В стране нет фабрики.'};
   const cap = calcProductionCapacity(f.level, f.wear);
-  const used = state._turnProduced?.[regionId] || 0;
+  const used = state._turnProduced?.[countryId] || 0;
   const avail = cap - used;
-  if(units > avail) return {ok:false, msg:`Недостаточно мощности. Доступно: ${avail} юн.`};
-  const region = getRegion(state.regions, regionId);
+  if(units > avail) return {ok:false, msg:`Недостаточно мощности. Доступно: ${avail} ед.`};
+  const country = getCountry(state.countries, countryId);
   const product = getProduct(productId);
-  const cogsPerUnit = calcCOGS(region, product, f.level, f.wear, state);
+  const cogsPerUnit = calcCOGS(country, product, f.level, f.wear, state);
   const cost = cogsPerUnit * units;
   if(state.cash < cost) return {ok:false, msg:`Недостаточно денег. Нужно $${fmt(cost)}.`};
   state.cash -= cost;
-  state.inventory[regionId][productId] = (state.inventory[regionId][productId]||0) + units;
+  state.inventory[countryId][productId] = (state.inventory[countryId][productId]||0) + units;
   state._turnProduced = state._turnProduced || {};
-  state._turnProduced[regionId] = used + units;
+  state._turnProduced[countryId] = used + units;
   state.lastTurnReport.cogs += cost;
-  addLog(state, `Произведено ${units} юн. "${product.name}" в ${region.name} (себест. $${fmt(cogsPerUnit)}/юн, -$${fmt(cost)}).`, 'info');
+  addLog(state, `Произведено ${units} ед. "${product.name}" в ${country.name} (себест. $${fmt(cogsPerUnit)}/ед, -$${fmt(cost)}).`, 'info');
   return {ok:true, cost, cogsPerUnit};
 }
 
@@ -123,63 +145,63 @@ export function ship(state, {from,to,productId,units,mode}){
   if(state.gameOver) return {ok:false, msg:'Игра завершена.'};
   units = Math.floor(Number(units));
   if(!(units>0)) return {ok:false,msg:'Укажите объём.'};
-  if(from===to) return {ok:false,msg:'Выберите другой регион назначения.'};
+  if(from===to) return {ok:false,msg:'Выберите другую страну назначения.'};
   const inv = state.inventory[from]?.[productId] || 0;
-  if(units > inv) return {ok:false,msg:`На складе только ${inv} юн.`};
-  const allowed = allowedTransports(from,to,state.regions);
+  if(units > inv) return {ok:false,msg:`На складе только ${inv} ед.`};
+  const allowed = allowedTransports(from,to,state.countries);
   if(!allowed.includes(mode)) return {ok:false,msg:`Транспорт "${TRANSPORT[mode]?.name||mode}" недоступен на этом маршруте.`};
-  const fromR = getRegion(state.regions, from);
-  const toR = getRegion(state.regions, to);
+  const fromR = getCountry(state.countries, from);
+  const toR = getCountry(state.countries, to);
   const product = getProduct(productId);
-  const factory = state.factories.find(f=>f.regionId===from);
+  const factory = state.factories.find(f=>f.countryId===from);
   const cogsPerUnit = calcCOGS(fromR, product, factory?.level||1, factory?.wear||0, state);
-  const logistics = calcLogisticsCost(from,to,mode,units,state.regions,state);
+  const logistics = calcLogisticsCost(from,to,mode,units,state.countries,state);
   const tariff = calcTariffCost(fromR,toR,product,units,cogsPerUnit,state);
   const totalShipCost = logistics + tariff;
   if(state.cash < totalShipCost) return {ok:false,msg:`Недостаточно денег на доставку/пошлину ($${fmt(totalShipCost)}).`};
   state.cash -= totalShipCost;
   state.inventory[from][productId] = inv - units;
-  const eta = calcDeliveryTurns(from,to,mode);
+  const eta = calcDeliveryTurns(from,to,mode,state.countries);
   const risk = calcDeliveryRisk(mode);
   const shipment = { id: 'sh'+Math.random().toString(36).slice(2,8), from,to,productId,units,mode,etaTurns:eta, risk, cogsPerUnit, createdTurn: state.turn };
   state.shipments.push(shipment);
   state.lastTurnReport.logistics += logistics;
   state.lastTurnReport.tariffs += tariff;
-  addLog(state, `Отправка ${units} юн. "${product.name}" ${fromR.name} → ${toR.name} (${TRANSPORT[mode].name}, ETA ${eta} ход., -$${fmt(totalShipCost)}).`, 'info');
+  addLog(state, `Отправлено ${units} ед. "${product.name}" ${fromR.name} → ${toR.name} (${TRANSPORT[mode].name}, ETA ${eta} ход., -$${fmt(totalShipCost)}).`, 'info');
   return {ok:true, shipment, logistics, tariff, eta};
 }
 
-export function sellFromInventory(state, regionId, productId, units){
+export function sellFromInventory(state, countryId, productId, units){
   units = Math.floor(Number(units));
   if(!(units>0)) return {ok:false,msg:'Укажите количество.'};
-  const inv = state.inventory[regionId]?.[productId] || 0;
+  const inv = state.inventory[countryId]?.[productId] || 0;
   if(units>inv) return {ok:false,msg:'Недостаточно товара на складе.'};
-  const region = getRegion(state.regions, regionId);
+  const country = getCountry(state.countries, countryId);
   const product = getProduct(productId);
-  const supply = state.marketSupply?.[regionId]?.[productId] || region.demand[productId];
-  const price = calcMarketPrice(region, productId, supply);
-  const demand = calcDemandUnits(region, productId, price, state);
+  const supply = state.marketSupply?.[countryId]?.[productId] || country.demand[productId];
+  const price = calcMarketPrice(country, productId, supply);
+  const demand = calcDemandUnits(country, productId, price, state);
   const canSell = Math.min(units, demand);
-  if(canSell<=0) return {ok:false,msg:'Спрос насыщен по текущей цене.'};
+  if(canSell<=0) return {ok:false,msg:'Спрос сейчас нулевой по текущей цене.'};
   const revenue = canSell * price;
   // penalty from events
   let penalty = 0;
   for(const ev of (state.activeEvents||[])){
-    if(ev.turnsLeft>0 && ev.regionId===regionId && ev.effect?.type==='sellPenalty') penalty += ev.effect.amount * canSell;
+    if(ev.turnsLeft>0 && ev.effect?.type==='sellPenalty' && (ev.countryId===countryId || (ev.scope==='macroRegion' && ev.macroRegion===country.macroRegion))) penalty += ev.effect.amount * canSell;
   }
-  state.inventory[regionId][productId] = inv - canSell;
+  state.inventory[countryId][productId] = inv - canSell;
   state.cash += revenue - penalty;
   state.lastTurnReport.revenue += revenue;
   state.lastTurnReport.other += penalty;
-  state.lastTurnReport.salesByRegion[regionId] = (state.lastTurnReport.salesByRegion[regionId]||0) + revenue;
-  state.lastTurnReport.playerSoldByRegion[regionId] = (state.lastTurnReport.playerSoldByRegion[regionId]||0) + canSell;
-  addLog(state, `Продано ${canSell} юн. "${product.name}" в ${region.name} по $${fmt(price)} (+$${fmt(revenue)}${penalty?`, штраф -$${fmt(penalty)}`:''}).`, 'good');
+  state.lastTurnReport.salesByCountry[countryId] = (state.lastTurnReport.salesByCountry[countryId]||0) + revenue;
+  state.lastTurnReport.playerSoldByCountry[countryId] = (state.lastTurnReport.playerSoldByCountry[countryId]||0) + canSell;
+  addLog(state, `Продано ${canSell} ед. "${product.name}" в ${country.name} по $${fmt(price)} (+$${fmt(revenue)}${penalty?`, штраф -$${fmt(penalty)}`:''}).`, 'good');
   return {ok:true, sold:canSell, price, revenue, penalty};
 }
 
 export function takeLoan(state){
   if(state.gameOver) return {ok:false,msg:'Игра завершена.'};
-  if(state.cash < 0) return {ok:false,msg:'Нельзя взять новый кредит при отрицательном балансе.'};
+  if(state.cash < 0) return {ok:false,msg:'Кредит нельзя брать при отрицательном балансе.'};
   if(state.loan && state.loan.principal > 0) return {ok:false,msg:'Сначала погасите текущий кредит.'};
   state.loan = { principal: CREDIT.amount, interestPerTurn: CREDIT.interestPerTurn, takenTurn: state.turn, minTurns: CREDIT.minTurns };
   state.cash += CREDIT.amount;
@@ -210,35 +232,36 @@ export function endTurn(state){
     for(let i=0;i<sh.units;i++){ if(Math.random() < sh.risk) lost++; }
     const delivered = sh.units - lost;
     if(delivered>0){ state.inventory[sh.to][sh.productId] = (state.inventory[sh.to][sh.productId]||0) + delivered; }
-    const fromR = getRegion(state.regions, sh.from); const toR=getRegion(state.regions,sh.to);
+    const fromR = getCountry(state.countries, sh.from); const toR=getCountry(state.countries,sh.to);
     const prod = getProduct(sh.productId);
-    if(lost>0) addLog(state, `Поставка ${fromR.name}→${toR.name} (${prod.name}): потеряно ${lost} из ${sh.units} юн.`, 'bad');
-    else addLog(state, `Поставка прибыла: ${sh.units} юн. "${prod.name}" в ${toR.name}.`, 'good');
+    if(lost>0) addLog(state, `Доставка ${fromR.name}→${toR.name} (${prod.name}): потеряно ${lost} из ${sh.units} ед.`, 'bad');
+    else addLog(state, `Доставка прибыла: ${sh.units} ед. "${prod.name}" в ${toR.name}.`, 'good');
   }
 
   // 2. competitors
   const competitorSupply = {}; 
-  for(const r of state.regions){ competitorSupply[r.id] = {}; for(const p of PRODUCTS) competitorSupply[r.id][p.id]=0; }
+  for(const c of state.countries){ competitorSupply[c.id] = {raw:0,consumer:0,tech:0}; }
   for(const comp of state.competitors){
-    for(const r of state.regions){
-      const share = (comp.share[r.id] || 0.1);
+    for(const c of state.countries){
+      const share = (comp.share[c.id] || 0.08);
       for(const p of PRODUCTS){
-        const localSupply = (state.inventory[r.id][p.id]||0);
-        const marketPrice = calcMarketPrice(r, p.id, Math.max(1, localSupply + r.demand[p.id]*share));
-        const attract = marketPrice > r.basePrice[p.id] ? 1 + Math.min(0.15, (marketPrice/r.basePrice[p.id]-1)*comp.aggression) : 1 - Math.min(0.1, (1-marketPrice/r.basePrice[p.id])*comp.aggression*0.5);
-        competitorSupply[r.id][p.id] += Math.max(0, Math.round(r.demand[p.id] * share * attract));
+        const localSupply = (state.inventory[c.id][p.id]||0);
+        const marketPrice = calcMarketPrice(c, p.id, Math.max(1, localSupply + c.demand[p.id]*share));
+        const attract = marketPrice > c.basePrice[p.id] ? 1 + Math.min(0.15, (marketPrice/c.basePrice[p.id]-1)*comp.aggression) : 1 - Math.min(0.1, (1-marketPrice/c.basePrice[p.id])*comp.aggression*0.5);
+        competitorSupply[c.id][p.id] += Math.max(0, Math.round(c.demand[p.id] * share * attract));
       }
     }
   }
 
-  // 3. market clearing
-  for(const r of state.regions){
+  // 3. market clearing (only countries with player presence / supply considered to keep perf sane)
+  for(const c of state.countries){
     for(const p of PRODUCTS){
-      const playerUnits = state.inventory[r.id][p.id] || 0;
-      const compUnits = competitorSupply[r.id][p.id] || 0;
+      const playerUnits = state.inventory[c.id][p.id] || 0;
+      const compUnits = competitorSupply[c.id][p.id] || 0;
+      if(playerUnits<=0 && compUnits<=0) continue;
       const totalSupply = playerUnits + compUnits;
-      const price = calcMarketPrice(r, p.id, totalSupply);
-      const demand = calcDemandUnits(r, p.id, price, state);
+      const price = calcMarketPrice(c, p.id, totalSupply);
+      const demand = calcDemandUnits(c, p.id, price, state);
       const totalSold = Math.min(demand, totalSupply);
       let playerSold = 0;
       if(totalSupply>0){
@@ -249,37 +272,43 @@ export function endTurn(state){
       // sell penalty
       let penalty = 0;
       for(const ev of (state.activeEvents||[])){
-        if(ev.turnsLeft>0 && ev.regionId===r.id && ev.effect?.type==='sellPenalty') penalty += ev.effect.amount * playerSold;
+        if(ev.turnsLeft>0 && ev.effect?.type==='sellPenalty' && (ev.countryId===c.id || (ev.scope==='macroRegion' && ev.macroRegion===c.macroRegion))) penalty += ev.effect.amount * playerSold;
       }
-      state.inventory[r.id][p.id] = playerUnits - playerSold;
+      state.inventory[c.id][p.id] = playerUnits - playerSold;
       state.cash += revenue - penalty;
       report.revenue += revenue;
       report.other += penalty;
-      report.salesByRegion[r.id] = (report.salesByRegion[r.id]||0) + revenue;
-      report.playerSoldByRegion[r.id] = (report.playerSoldByRegion[r.id]||0) + playerSold;
-      report.totalSoldByRegion[r.id] = (report.totalSoldByRegion[r.id]||0) + totalSold;
+      if(revenue>0 || playerSold>0 || totalSold>0){
+        report.salesByCountry[c.id] = (report.salesByCountry[c.id]||0) + revenue;
+        report.playerSoldByCountry[c.id] = (report.playerSoldByCountry[c.id]||0) + playerSold;
+        report.totalSoldByCountry[c.id] = (report.totalSoldByCountry[c.id]||0) + totalSold;
+      }
 
-      for(const comp of state.competitors){
-        const cur = comp.share[r.id] || 0.1;
-        const leftoverRatio = playerUnits>0 ? (playerUnits-playerSold)/playerUnits : 0;
-        const target = cur + (playerUnits===0 ? 0.01 : (leftoverRatio>0.4 ? -0.01 : 0.005));
-        comp.share[r.id] = clamp(target, 0.05, 0.45);
+      if(playerUnits>0 || state.factories.some(f=>f.countryId===c.id)){
+        for(const comp of state.competitors){
+          const cur = comp.share[c.id] || 0.1;
+          const leftoverRatio = playerUnits>0 ? (playerUnits-playerSold)/playerUnits : 0;
+          const target = cur + (playerUnits===0 ? 0.003 : (leftoverRatio>0.4 ? -0.008 : 0.004));
+          comp.share[c.id] = clamp(target, 0.03, 0.45);
+        }
       }
     }
   }
 
   // 4. storage & upkeep & wear
-  for(const r of state.regions){
+  for(const c of state.countries){
+    const inv = state.inventory[c.id];
     let stored=0;
-    for(const p of PRODUCTS) stored += state.inventory[r.id][p.id] || 0;
-    const sc = calcStorageCost(stored, r);
+    for(const p of PRODUCTS) stored += inv[p.id] || 0;
+    if(stored<=0) continue;
+    const sc = calcStorageCost(stored, c);
     report.storage += sc;
     state.cash -= sc;
     for(const p of PRODUCTS){
-      const qty = state.inventory[r.id][p.id] || 0;
+      const qty = inv[p.id] || 0;
       if(qty>0){
         const spoil = Math.floor(qty * p.spoilage);
-        if(spoil>0){ state.inventory[r.id][p.id] = qty - spoil; addLog(state, `Порча на складе ${r.name}: -${spoil} юн. "${p.name}".`, 'bad'); }
+        if(spoil>0){ inv[p.id] = qty - spoil; addLog(state, `Порча на складе ${c.name}: -${spoil} ед. "${p.name}".`, 'bad'); }
       }
     }
   }
@@ -299,10 +328,10 @@ export function endTurn(state){
   }
 
   // 6. growth drift
-  for(const r of state.regions){
+  for(const c of state.countries){
     for(const p of PRODUCTS){
-      r.demand[p.id] = Math.max(10, Math.round(r.demand[p.id] * (1 + r.demandGrowth[p.id])));
-      r.basePrice[p.id] = +(r.basePrice[p.id] * (1 + r.inflation*0.25)).toFixed(2);
+      c.demand[p.id] = Math.max(10, Math.round(c.demand[p.id] * (1 + c.demandGrowth[p.id])));
+      c.basePrice[p.id] = +(c.basePrice[p.id] * (1 + c.inflation*0.25)).toFixed(2);
     }
   }
 
@@ -340,14 +369,16 @@ export function endTurn(state){
 }
 
 function recomputeMarketSupply(state){
+  // compute full market supply lazily-like but simple; 219 countries * 3 products is cheap
   state.marketSupply = {};
-  for(const r of state.regions){
-    state.marketSupply[r.id] = {};
+  for(const c of state.countries){
+    const inv = state.inventory[c.id] || {raw:0,consumer:0,tech:0};
+    state.marketSupply[c.id] = {};
     for(const p of PRODUCTS){
-      const playerUnits = state.inventory[r.id][p.id] || 0;
+      const playerUnits = inv[p.id] || 0;
       let comp = 0;
-      for(const c of state.competitors) comp += Math.round(r.demand[p.id] * (c.share[r.id]||0.1));
-      state.marketSupply[r.id][p.id] = playerUnits + comp;
+      for(const co of state.competitors) comp += Math.round(c.demand[p.id] * (co.share[c.id]||0.08));
+      state.marketSupply[c.id][p.id] = playerUnits + comp;
     }
   }
 }
@@ -358,14 +389,14 @@ export function checkGameOver(state){
   if(worth >= GAME.winNetWorth){
     state.gameOver = {type:'win', reason:`Капитализация достигла $${fmt(worth)} (цель $${fmt(GAME.winNetWorth)}).`};
   } else if(share >= GAME.winMarketShare && state.turn > 4){
-    state.gameOver = {type:'win', reason:`Доля мирового рынка ${(share*100).toFixed(1)}% (цель ${(GAME.winMarketShare*100)}%).`};
+    state.gameOver = {type:'win', reason:`Ваша мировая доля рынка ${(share*100).toFixed(1)}% (цель ${(GAME.winMarketShare*100)}%).`};
   } else {
     const obligations = nextTurnObligations(state);
     const liquid = state.cash + inventoryUnitsValue(state) * 0.7;
     const insolvent = state.cash < 0 || liquid < obligations;
     state.insolventTurns = insolvent ? (state.insolventTurns || 0) + 1 : 0;
     if(state.insolventTurns >= GAME.bankruptTurns){
-      state.gameOver = {type:'lose', reason:`Банкротство: не хватает средств на обязательства ($${fmt(obligations)}) ${GAME.bankruptTurns} квартала подряд.`};
+      state.gameOver = {type:'lose', reason:`Банкротство: вы не можете покрыть обязательства ($${fmt(obligations)}) ${GAME.bankruptTurns} квартала подряд.`};
     }
   }
 }

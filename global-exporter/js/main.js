@@ -1,14 +1,15 @@
-﻿import { createInitialState, buildFactory, upgradeFactory, produce, ship, sellFromInventory, endTurn, takeLoan, repayLoan } from './state.js';
+import { COUNTRIES } from './config.js';
+import { createInitialState, buildFactory, upgradeFactory, produce, ship, sellFromInventory, endTurn, takeLoan, repayLoan } from './state.js';
 import { initUI, setupMap, renderAll, showToast, showGameOver, bindRestart, bindMap, renderStartMap, clearStartModeMap, lockGameControls, resetSetupInspector, renderSetupInspector, openIndustryModal, setMapHint, showEventModal, showCreditModal } from './ui.js';
 
 let state = null;
-const startMode = { active: true, regionId: null };
+const startMode = { active: true, countryId: null };
 
-function startGame(homeRegionId, industryId){
-  state = createInitialState(homeRegionId, industryId);
+function startGame(homeCountryId, industryId){
+  state = createInitialState(homeCountryId, industryId);
   window.__gameState = state;
   startMode.active = false;
-  startMode.regionId = null;
+  startMode.countryId = null;
   clearStartModeMap();
   lockGameControls(false);
   setupMap(state, handlers);
@@ -16,43 +17,38 @@ function startGame(homeRegionId, industryId){
 }
 
 const handlers = {
-  onStart(homeRegionId, industryId){
-    startGame(homeRegionId, industryId);
+  onStart(homeCountryId, industryId){
+    startGame(homeCountryId, industryId);
   },
-  onStartGame(regionId, industryId){
+  onStartGame(countryId, industryId){
     document.getElementById('start-modal').classList.add('hidden');
-    startGame(regionId, industryId);
+    startGame(countryId, industryId);
   },
-  onChooseRegion(id){
-    const regionId = id || startMode.regionId;
-    if(!startMode.active || !regionId) return;
-    startMode.regionId = regionId;
-    openIndustryModal(regionId, handlers);
+  onChooseCountry(id){
+    const countryId = id || startMode.countryId;
+    if(!startMode.active || !countryId) return;
+    startMode.countryId = countryId;
+    openIndustryModal(countryId, handlers);
   },
   onBackToMap(){
     document.getElementById('start-modal').classList.add('hidden');
   },
-  onSelectRegion(id){
+  onSelectCountry(id){
     if(startMode.active){
-      startMode.regionId = id;
+      startMode.countryId = id;
       renderStartMap(id);
       renderSetupInspector(id, handlers);
       return;
     }
     if(!state) return;
-    state.selectedRegionId = id;
+    state.selectedCountryId = id;
     renderAll(state, handlers);
   },
-  onHoverRegion(id){
+  onHoverCountry(id){
     if(!startMode.active) return;
-    startMode.regionId = id;
+    startMode.countryId = id;
     renderStartMap(id);
     renderSetupInspector(id, handlers);
-  },
-  onRegionDblClick(id){
-    if(!startMode.active) return;
-    startMode.regionId = id;
-    openIndustryModal(id, handlers);
   },
   onEndTurn(){
     if(!state || state.gameOver) return;
@@ -64,38 +60,38 @@ const handlers = {
       showGameOver(state);
     } else {
       const n = state.lastFinishedReport?.net ?? 0;
-      showToast(`Ход завершён. Чистая прибыль: ${n>=0?'+':''}$${Math.round(n).toLocaleString('ru-RU')}`, n>=0?'good':'bad');
+      showToast('Ход завершён. Чистая прибыль: ' + (n>=0?'+':'') + '$' + Math.round(n).toLocaleString('ru-RU'), n>=0?'good':'bad');
     }
   },
-  onProduce({regionId, productId, units}){
+  onProduce({countryId, productId, units}){
     if(!state) return;
-    const r = produce(state, regionId, productId, units);
-    if(!r.ok) showToast(r.msg, 'bad'); else showToast(`Произведено: ${units} юн.`, 'good');
+    const r = produce(state, countryId, productId, units);
+    if(!r.ok) showToast(r.msg, 'bad'); else showToast('Произведено: ' + units + ' ед.', 'good');
     renderAll(state, handlers);
   },
   onShip({from,to,productId,mode,units}){
     if(!state) return;
     const r = ship(state,{from,to,productId,mode,units});
-    if(!r.ok) showToast(r.msg,'bad'); else showToast(`Партия отправлена. ETA ${r.eta} ход.`, 'good');
+    if(!r.ok) showToast(r.msg,'bad'); else showToast('Груз отправлен. ETA ' + r.eta + ' ход.', 'good');
     renderAll(state, handlers);
   },
   onBuildFactory(){
     if(!state) return;
-    const r = buildFactory(state, state.selectedRegionId);
+    const r = buildFactory(state, state.selectedCountryId);
     if(!r.ok) showToast(r.msg,'bad'); else showToast('Фабрика построена.', 'good');
     renderAll(state, handlers);
   },
   onUpgradeFactory(){
     if(!state) return;
-    const r = upgradeFactory(state, state.selectedRegionId);
+    const r = upgradeFactory(state, state.selectedCountryId);
     if(!r.ok) showToast(r.msg,'bad'); else showToast('Фабрика улучшена.', 'good');
     renderAll(state, handlers);
   },
-  onSell({regionId, productId, units}){
+  onSell({countryId, productId, units}){
     if(!state) return;
-    if(!regionId){ showToast('Выберите регион.', 'bad'); return; }
-    const r = sellFromInventory(state, regionId, productId, units);
-    if(!r.ok) showToast(r.msg,'bad'); else showToast(`Продано ${r.sold} юн. по $${r.price.toFixed(0)} (+$${Math.round(r.revenue).toLocaleString('ru-RU')})`, 'good');
+    if(!countryId){ showToast('Выберите страну.', 'bad'); return; }
+    const r = sellFromInventory(state, countryId, productId, units);
+    if(!r.ok) showToast(r.msg,'bad'); else showToast('Продано ' + r.sold + ' ед. по $' + r.price.toFixed(0) + ' (+$' + Math.round(r.revenue).toLocaleString('ru-RU') + ')', 'good');
     renderAll(state, handlers);
   },
   onOpenCredit(){
@@ -119,12 +115,13 @@ const handlers = {
 function enterStartMode(){
   state = null;
   window.__gameState = null;
+  window.__startCountriesList = COUNTRIES;
   startMode.active = true;
-  startMode.regionId = null;
+  startMode.countryId = null;
   document.getElementById('gameover-modal').classList.add('hidden');
   document.getElementById('start-modal').classList.add('hidden');
   lockGameControls(true);
-  setMapHint('Шаг 1: Выберите стартовый регион на карте для строительства первой фабрики');
+  setMapHint('Шаг 1: выберите стартовую страну на карте (колесо — зум, перетаскивание — движение карты)');
   renderStartMap(null);
   resetSetupInspector();
 }

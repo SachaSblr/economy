@@ -1,6 +1,7 @@
-﻿import { PRODUCTS, TRANSPORT, FACTORY, INDUSTRIES, CREDIT, REGIONS } from './config.js';
-import { getRegion, getProduct, calcCOGS, calcMarketPrice, calcDemandUnits, calcProductionCapacity, allowedTransports, estimateUnitProfit, regionMarketShare, globalMarketShare, netWorth } from './economy.js';
+﻿import { PRODUCTS, TRANSPORT, FACTORY, INDUSTRIES, CREDIT, MACRO_REGIONS, MACRO_REGION_LIST } from './config.js';
+import { getCountry, getProduct, calcCOGS, calcMarketPrice, calcDemandUnits, calcProductionCapacity, allowedTransports, estimateUnitProfit, countryMarketShare, globalMarketShare, netWorth } from './economy.js';
 import { labelFor, fmt, fmtMoney, industryFactoryCost, calcFactoryUpgradeCostFor } from './state.js';
+const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export function initUI(handlers){
   bindTabs();
@@ -13,32 +14,224 @@ function bindTabs(){
       document.querySelectorAll('.tab').forEach(b=>b.classList.remove('active'));
       document.querySelectorAll('.tab-content').forEach(c=>c.classList.remove('active'));
       btn.classList.add('active');
-      document.getElementById('tab-'+btn.dataset.tab).classList.add('active');
+      const target = document.getElementById('tab-'+btn.dataset.tab);
+      if(target) target.classList.add('active');
     });
   });
+}
+/* ---------------- Overlay / drawing ---------------- */
+function ensureOverlayGroups(svg){
+  let routes = svg.querySelector('#map-routes');
+  let overlays = svg.querySelector('#map-overlays');
+  if(!routes){ routes = document.createElementNS(SVG_NS,'g'); routes.id='map-routes'; svg.appendChild(routes); }
+  if(!overlays){ overlays = document.createElementNS(SVG_NS,'g'); overlays.id='map-overlays'; svg.appendChild(overlays); }
+  svg.appendChild(routes); svg.appendChild(overlays);
+}
+
+function ensureCountryCoords(state){
+  const svg = document.getElementById('world-svg');
+  if(!svg) return;
+  for(const c of state.countries){
+    if(c.x && c.y) continue;
+    const g = svg.querySelector('.country[data-country="' + c.id + '"]');
+    if(!g) { c.x = 0; c.y = 0; continue; }
+    try{
+      // Use largest contour bbox so overseas islands don't pull the center off.
+      const paths = Array.from(g.querySelectorAll('path'));
+      let best = null, bestArea = -1;
+      for(const p of paths){
+        const b = p.getBBox();
+        const area = b.width * b.height;
+        if(area > bestArea){ bestArea = area; best = b; }
+      }
+      const b = best || g.getBBox();
+      c.x = +(b.x + b.width/2).toFixed(2);
+      c.y = +(b.y + b.height/2).toFixed(2);
+    }catch(_){ c.x=0; c.y=0; }
+  }
 }
 
 export function bindMap(handlers){
   const svg = document.getElementById('world-svg');
-  if(!svg || svg.dataset.bound) return;
-  svg.querySelectorAll('.region[data-region]').forEach(group=>{
-    const id = group.dataset.region;
-    if(!id) return;
-    group.addEventListener('click', ()=> handlers.onSelectRegion(id));
-    group.addEventListener('mouseenter', ()=>{ if(handlers.onHoverRegion) handlers.onHoverRegion(id); });
-    group.addEventListener('dblclick', (e)=>{ e.preventDefault(); if(handlers.onRegionDblClick) handlers.onRegionDblClick(id); });
-  });
-  svg.dataset.bound = '1';
+  if(!svg) return;
+  if(!svg.dataset.countryBound){
+    svg.querySelectorAll('.country[data-country]').forEach(group=>{
+      const id = group.dataset.country;
+      if(!id) return;
+      group.addEventListener('click', ()=>{
+        if(svg.dataset.suppressClick === '1') return;
+        if(handlers.onSelectCountry) handlers.onSelectCountry(id);
+      });
+      group.addEventListener('mouseenter', (e)=>{
+        showCountryTooltip(id, e);
+        if(handlers.onHoverCountry) handlers.onHoverCountry(id);
+      });
+      group.addEventListener('mousemove', moveCountryTooltip);
+      group.addEventListener('mouseleave', hideCountryTooltip);
+    });
+    svg.dataset.countryBound = '1';
+  }
+  bindMapControls(svg);
+  bindPanZoom(svg);
 }
 
-export function setMapHint(text){
-  setText('map-hint', text);
+function bindMapControls(svg){
+  if(svg.dataset.zoomBound) return;
+  svg.dataset.zoomBound = '1';
+  const zoomIn = document.getElementById('btn-zoom-in');
+  const zoomOut = document.getElementById('btn-zoom-out');
+  const reset = document.getElementById('btn-zoom-reset');
+  if(zoomIn) zoomIn.addEventListener('click', ()=> zoomMap(svg, 1/1.25));
+  if(zoomOut) zoomOut.addEventListener('click', ()=> zoomMap(svg, 1.25));
+  if(reset) reset.addEventListener('click', ()=> resetMapView(svg));
 }
+
+function baseViewBox(svg){
+  if(!svg.__baseVB){
+    const vb = svg.viewBox && svg.viewBox.baseVal;
+    svg.__baseVB = { x: 0, y: 0, w: (vb && vb.width) || 2000, h: (vb && vb.height) || 857 };
+  }
+  return svg.__baseVB;
+}
+function currentViewBox(svg){
+  if(!svg.__vb) svg.__vb = { x: baseViewBox(svg).x, y: baseViewBox(svg).y, w: baseViewBox(svg).w, h: baseViewBox(svg).h };
+  return svg.__vb;
+}
+function applyViewBox(svg){
+  const v = currentViewBox(svg);
+  svg.setAttribute('viewBox', v.x + ' ' + v.y + ' ' + v.w + ' ' + v.h);
+}
+function zoomMap(svg, factor, cx, cy){
+  const base = baseViewBox(svg);
+  const v = currentViewBox(svg);
+  const w0 = v.w, h0 = v.h;
+  const w = Math.max(base.w * 0.12, Math.min(base.w, w0 * factor));
+  const h = w * (base.h / base.w);
+  const px = (cx === undefined) ? v.x + w0/2 : cx;
+  const py = (cy === undefined) ? v.y + h0/2 : cy;
+  const rx = (px - v.x) / w0;
+  const ry = (py - v.y) / h0;
+  v.x = px - rx * w;
+  v.y = py - ry * h;
+  v.w = w;
+  v.h = h;
+  clampView(svg);
+  applyViewBox(svg);
+}
+function clampView(svg){
+  const base = baseViewBox(svg);
+  const v = currentViewBox(svg);
+  v.x = Math.max(base.x, Math.min(base.x + base.w - v.w, v.x));
+  v.y = Math.max(base.y, Math.min(base.y + base.h - v.h, v.y));
+}
+function resetMapView(svg){
+  const base = baseViewBox(svg);
+  svg.__vb = { x: base.x, y: base.y, w: base.w, h: base.h };
+  applyViewBox(svg);
+}
+function clientToSvg(svg, clientX, clientY){
+  const v = currentViewBox(svg);
+  const r = svg.getBoundingClientRect();
+  return {
+    x: v.x + ((clientX - r.left) / Math.max(1, r.width)) * v.w,
+    y: v.y + ((clientY - r.top) / Math.max(1, r.height)) * v.h
+  };
+}
+function bindPanZoom(svg){
+  if(svg.dataset.panBound) return;
+  svg.dataset.panBound = '1';
+  let dragging = false, moved = false, lastX = 0, lastY = 0;
+  svg.addEventListener('wheel', (e)=>{
+    if(e.target.closest('.map-controls')) return;
+    e.preventDefault();
+    const pt = clientToSvg(svg, e.clientX, e.clientY);
+    zoomMap(svg, e.deltaY < 0 ? 1/1.2 : 1.2, pt.x, pt.y);
+  }, { passive: false });
+  svg.addEventListener('pointerdown', (e)=>{
+    if(e.button !== 0) return;
+    dragging = true; moved = false; lastX = e.clientX; lastY = e.clientY;
+    try{ svg.setPointerCapture(e.pointerId); }catch(_){}
+    svg.classList.add('dragging');
+  });
+  svg.addEventListener('pointermove', (e)=>{
+    if(!dragging) return;
+    const dx = e.clientX - lastX, dy = e.clientY - lastY;
+    if(Math.abs(dx) + Math.abs(dy) > 2) moved = true;
+    const v = currentViewBox(svg);
+    const r = svg.getBoundingClientRect();
+    v.x -= dx * (v.w / Math.max(1, r.width));
+    v.y -= dy * (v.h / Math.max(1, r.height));
+    lastX = e.clientX; lastY = e.clientY;
+    clampView(svg);
+    applyViewBox(svg);
+  });
+  const endDrag = (e)=>{
+    if(!dragging) return;
+    dragging = false;
+    svg.classList.remove('dragging');
+    if(moved){ svg.dataset.suppressClick = '1'; setTimeout(()=>{ svg.dataset.suppressClick = '0'; }, 50); }
+    try{ svg.releasePointerCapture(e.pointerId); }catch(_){}
+  };
+  svg.addEventListener('pointerup', endDrag);
+  svg.addEventListener('pointercancel', endDrag);
+  svg.addEventListener('pointerleave', ()=>{ if(dragging){ dragging = false; svg.classList.remove('dragging'); } });
+}
+
+function ensureTooltip(){
+  let el = document.getElementById('map-tooltip');
+  if(!el){
+    el = document.createElement('div');
+    el.id = 'map-tooltip';
+    el.className = 'map-tooltip hidden';
+    document.body.appendChild(el);
+  }
+  return el;
+}
+function showCountryTooltip(countryId, e){
+  const st = window.__gameState;
+  const tt = ensureTooltip();
+  const countries = (st && st.countries) || window.__startCountriesList || [];
+  const c = getCountry(countries, countryId);
+  if(!c){ hideCountryTooltip(); return; }
+  const p = getProduct(window.__uiSelectedProduct || 'consumer');
+  const supply = (st && st.marketSupply && st.marketSupply[c.id] && st.marketSupply[c.id][p.id]) || c.demand[p.id];
+  const price = calcMarketPrice(c, p.id, supply);
+  const demand = calcDemandUnits(c, p.id, price, st);
+  const hasFactory = !!(st && st.factories && st.factories.some(f=>f.countryId===c.id));
+  const inv = (st && st.inventory && st.inventory[c.id] && st.inventory[c.id][p.id]) || 0;
+  const share = st ? countryMarketShare(st, c.id) : 0;
+  const macroName = MACRO_REGIONS[c.macroRegion] ? MACRO_REGIONS[c.macroRegion].name : c.macroRegion;
+  const evs = ((st && st.activeEvents) || []).filter(ev=> ev.countryId===c.id || (ev.scope==='macroRegion' && ev.macroRegion===c.macroRegion) || ev.scope==='global');
+  tt.innerHTML = '<div class="tt-title">'+escapeHtml(c.name)+'</div>'
+    + '<div class="tt-row"><span>'+escapeHtml(macroName)+'</span><span>'+(c.landlocked?'без выхода к морю':'есть выход к морю')+'</span></div>'
+    + '<div class="tt-row"><span>'+p.icon+' '+escapeHtml(p.name)+'</span><span>цена $'+price.toFixed(0)+'</span></div>'
+    + '<div class="tt-row"><span>Спрос / склад</span><span>'+demand+' / '+inv+' ед.</span></div>'
+    + '<div class="tt-row"><span>Налог / пошлина</span><span>'+(c.taxRate*100).toFixed(0)+'% / '+(c.tariffRate*100).toFixed(0)+'%</span></div>'
+    + '<div class="tt-row"><span>Ваша доля</span><span>'+(share*100).toFixed(1)+'%</span></div>'
+    + (hasFactory?'<div class="tt-badge good">Фабрика</div>':'')
+    + (evs.length?'<div class="tt-badge bad">Активное событие</div>':'');
+  tt.classList.remove('hidden');
+  moveCountryTooltip(e);
+}
+function moveCountryTooltip(e){
+  const tt = document.getElementById('map-tooltip');
+  if(!tt || tt.classList.contains('hidden') || !e) return;
+  const pad = 14;
+  let x = e.clientX + pad, y = e.clientY + pad;
+  const rect = tt.getBoundingClientRect();
+  const w = rect.width || 260, h = rect.height || 120;
+  if(x + w > window.innerWidth - 8) x = e.clientX - w - pad;
+  if(y + h > window.innerHeight - 8) y = e.clientY - h - pad;
+  tt.style.left = Math.max(8,x) + 'px';
+  tt.style.top = Math.max(8,y) + 'px';
+}
+function hideCountryTooltip(){ const tt=document.getElementById('map-tooltip'); if(tt) tt.classList.add('hidden'); }
+
+export function setMapHint(text){ setText('map-hint', text); }
 
 export function lockGameControls(locked){
-  ['btn-next-turn','btn-credit','btn-ship','ship-from','ship-to','ship-product','ship-mode','ship-qty'].forEach(id=>{
-    const el = document.getElementById(id);
-    if(el) el.disabled = locked;
+  ['btn-next-turn','btn-credit','btn-ship','ship-from','ship-to','ship-product','ship-mode','ship-qty','ship-from-filter','ship-to-filter'].forEach(id=>{
+    const el = document.getElementById(id); if(el) el.disabled = locked;
   });
   document.body.classList.toggle('game-locked', locked);
 }
@@ -48,107 +241,92 @@ export function renderStartMap(previewId){
   if(!svg) return;
   ensureOverlayGroups(svg);
   svg.classList.add('start-mode');
-  svg.querySelectorAll('.region[data-region]').forEach(group=>{
-    group.style.removeProperty('fill');
-    group.querySelectorAll('.land').forEach(path=>path.style.removeProperty('fill'));
-    group.classList.remove('home','margin-good','margin-mid','margin-bad');
+  svg.querySelectorAll('.country[data-country]').forEach(group=>{
+    group.classList.remove('home','margin-good','margin-mid','margin-bad','selected');
     group.classList.add('start-selectable');
-    group.classList.toggle('selected', group.dataset.region === previewId);
+    if(group.dataset.country === previewId) group.classList.add('selected');
   });
-  const g = svg.querySelector('#map-overlays');
-  g.innerHTML = '';
-  for(const r of REGIONS){
-    const t = svgEl('text', {x:r.labelX, y:r.labelY, class:'region-label', 'text-anchor':'middle'});
-    t.textContent = r.name;
-    g.appendChild(t);
-  }
-  const routes = svg.querySelector('#map-routes');
-  if(routes) routes.innerHTML = '';
+  const g = svg.querySelector('#map-overlays'); g.innerHTML='';
+  const routes = svg.querySelector('#map-routes'); if(routes) routes.innerHTML='';
 }
 
 export function clearStartModeMap(){
   const svg = document.getElementById('world-svg');
   if(!svg) return;
   svg.classList.remove('start-mode');
-  svg.querySelectorAll('.region[data-region]').forEach(group=>{
+  svg.querySelectorAll('.country[data-country]').forEach(group=>{
     group.classList.remove('selected','start-selectable','home','margin-good','margin-mid','margin-bad');
-    group.style.removeProperty('fill');
-    group.querySelectorAll('.land').forEach(path=>path.style.removeProperty('fill'));
   });
+  hideCountryTooltip();
 }
 
 export function resetSetupInspector(){
-  setText('ins-region-name', '—');
+  setText('ins-country-name', '-');
   const box = document.getElementById('inspector');
   if(!box) return;
-  box.innerHTML = `<div class="start-instruction">Шаг 1: Выберите стартовый регион на карте для строительства первой фабрики.</div>
-    <div class="muted">Наведите курсор на регион, чтобы увидеть его стартовые условия, затем нажмите «Выбрать этот регион» или дважды кликните по региону.</div>`;
+  box.innerHTML = '<div class="start-instruction">Шаг 1: выберите стартовую страну на карте для строительства первой фабрики.</div><div class="muted">Наведите курсор на страну, чтобы увидеть экономику. Колесо мыши — зум, перетаскивание — перемещение карты. Кликните по стране, затем нажмите «Выбрать эту страну».</div>';
 }
-
-export function renderSetupInspector(regionId, handlers){
-  const r = REGIONS.find(x=>x.id===regionId);
+export function renderSetupInspector(countryId, handlers){
+  const countries = (window.__startCountriesList || []);
+  const c = countries.find(x=>x.id===countryId);
   const box = document.getElementById('inspector');
-  if(!r){ resetSetupInspector(); return; }
-  setText('ins-region-name', r.name);
+  if(!c){ resetSetupInspector(); return; }
+  setText('ins-country-name', c.name);
   if(!box) return;
-  let html = `<div class="start-instruction">Шаг 1: Регион <b>${escapeHtml(r.name)}</b>. Ознакомьтесь с условиями и подтвердите выбор.</div>`;
-  html += `<div class="ins-grid">
-    <div class="ins-item"><div class="label">Налог на прибыль</div><div class="val">${(r.taxRate*100).toFixed(0)}%</div></div>
-    <div class="ins-item"><div class="label">Импортная пошлина</div><div class="val">${(r.tariffRate*100).toFixed(0)}%</div></div>
-    <div class="ins-item"><div class="label">Труд / Энергия</div><div class="val">$${r.labor} / $${r.energy}</div></div>
-    <div class="ins-item"><div class="label">Сырьё</div><div class="val">$${r.rawMat}</div></div>
-    <div class="ins-item"><div class="label">Инфраструктура</div><div class="val" style="font-size:13px">${infraLabel(r.infra)}</div></div>
-    <div class="ins-item"><div class="label">FX-риск / Инфляция</div><div class="val">${(r.fxRisk*100).toFixed(1)}% / ${(r.inflation*100).toFixed(1)}%</div></div>
-  </div>`;
-  html += `<div class="section-title">Спрос на старте</div>`;
-  html += `<table class="mini"><thead><tr><th>Товар</th><th>Базовый спрос</th><th>Базовая цена</th></tr></thead><tbody>`;
+  const macroName = MACRO_REGIONS[c.macroRegion]?.name || c.macroRegion;
+  let html = '<div class=\"start-instruction\">Шаг 1: выбрана <b>'+escapeHtml(c.name)+'</b>. Проверьте условия и подтвердите выбор.</div>';
+  html += '<div class=\"ins-grid\">';
+  html += '<div class=\"ins-item\"><div class=\"label\">Макрорегион</div><div class=\"val\">'+escapeHtml(macroName)+'</div></div>';
+  html += '<div class=\"ins-item\"><div class=\"label\">Доступ к морю</div><div class=\"val\">'+(c.landlocked?'нет (сухопутная)':'да')+'</div></div>';
+  html += '<div class=\"ins-item\"><div class=\"label\">Налог / пошлина</div><div class=\"val\">'+(c.taxRate*100).toFixed(0)+'% / '+(c.tariffRate*100).toFixed(0)+'%</div></div>';
+  html += '<div class=\"ins-item\"><div class=\"label\">Труд / энергия / сырьё</div><div class=\"val\">$'+c.labor+' / $'+c.energy+' / $'+c.rawMat+'</div></div>';
+  html += '<div class=\"ins-item\"><div class=\"label\">Инфраструктура</div><div class=\"val\" style=\"font-size:12px\">'+infraLabel(c.infra)+'</div></div>';
+  html += '<div class=\"ins-item\"><div class=\"label\">Инфляция / FX-риск</div><div class=\"val\">'+(c.inflation*100).toFixed(1)+'% / '+(c.fxRisk*100).toFixed(1)+'%</div></div>';
+  html += '</div>';
+  html += '<div class=\"section-title\">Спрос и базовые цены</div>';
+  html += '<table class=\"mini\"><thead><tr><th>Товар</th><th>Спрос</th><th>Базовая цена</th></tr></thead><tbody>';
   for(const p of PRODUCTS){
-    html += `<tr><td>${p.icon} ${p.name}</td><td>${r.demand[p.id]}</td><td>$${r.basePrice[p.id]}</td></tr>`;
+    html += '<tr><td>'+p.icon+' '+p.name+'</td><td>'+c.demand[p.id]+'</td><td>$'+c.basePrice[p.id]+'</td></tr>';
   }
-  html += `</tbody></table>`;
-  html += `<button class="btn btn-primary btn-choose-region" id="btn-choose-region">Выбрать этот регион</button>
-    <div class="muted small" style="margin-top:8px;text-align:center">или дважды кликните по региону на карте</div>`;
+  html += '</tbody></table>';
+  html += '<button class=\"btn btn-primary btn-choose-country\" id=\"btn-choose-country\">Выбрать эту страну</button><div class=\"muted small\" style=\"margin-top:8px;text-align:center\">После выбора откроется окно специализации.</div>';
   box.innerHTML = html;
-  const btn = document.getElementById('btn-choose-region');
-  if(btn) btn.onclick = ()=> handlers.onChooseRegion(r.id);
+  const btn = document.getElementById('btn-choose-country');
+  if(btn) btn.onclick = ()=> handlers.onChooseCountry(c.id);
 }
 
-export function openIndustryModal(regionId, handlers){
-  const r = REGIONS.find(x=>x.id===regionId);
-  if(!r) return;
+export function openIndustryModal(countryId, handlers){
+  const countries = (window.__startCountriesList || window.__gameState?.countries || []);
+  const c = countries.find(x=>x.id===countryId);
+  if(!c) return;
   const box = document.getElementById('start-industry-choices');
   if(!box) return;
   box.innerHTML = '';
   let selectedIndustry = null;
-  setText('start-modal-title', `Шаг 2: Выберите специализацию компании в регионе ${r.name}`);
-  setText('start-region-context', `Регион: ${r.name}. Выберите, что будет производить первая фабрика.`);
+  setText('start-modal-title', 'Шаг 2: выберите специализацию компании в стране '+c.name);
+  setText('start-country-context', 'Страна: '+c.name+'. Выберите, что будет производить ваша первая фабрика.');
   const startBtn = document.getElementById('btn-start-game');
   startBtn.disabled = true;
-
   for(const ind of INDUSTRIES){
     const el = document.createElement('div');
     el.className = 'choice';
-    el.innerHTML = `<div class="name">${ind.icon} ${ind.name}</div>
-      <div class="meta">${ind.description}<br>
-      Стартовый капитал: $${fmt(ind.startCash)}<br>
-      Стоимость первой фабрики: $${fmt(ind.factoryCost)}</div>`;
+    el.innerHTML = '<div class=\"name\">'+ind.icon+' '+ind.name+'</div><div class=\"meta\">'+ind.description+'<br>Стартовый капитал: $'+fmt(ind.startCash)+'<br>Стоимость первой фабрики: $'+fmt(ind.factoryCost)+'</div>';
     el.addEventListener('click', ()=>{
-      box.querySelectorAll('.choice').forEach(c=>c.classList.remove('selected'));
+      box.querySelectorAll('.choice').forEach(x=>x.classList.remove('selected'));
       el.classList.add('selected');
       selectedIndustry = ind.id;
       startBtn.disabled = false;
     });
     box.appendChild(el);
   }
-
-  startBtn.onclick = ()=>{ if(!selectedIndustry) return; handlers.onStartGame(regionId, selectedIndustry); };
+  startBtn.onclick = ()=>{ if(!selectedIndustry) return; handlers.onStartGame(countryId, selectedIndustry); };
   document.getElementById('btn-back-to-map').onclick = ()=> handlers.onBackToMap();
   document.getElementById('start-modal').classList.remove('hidden');
 }
 
 function infraLabel(infra){
-  const a=[]; if(infra.port) a.push('порт'); if(infra.rail) a.push('жд'); if(infra.road) a.push('авто'); if(infra.airport) a.push('аэропорт');
-  return a.join(', ');
+  const a=[]; if(infra.port) a.push('порт'); if(infra.rail) a.push('ж/д'); if(infra.road) a.push('авто'); if(infra.airport) a.push('аэропорт');
+  return a.length? a.join(', ') : 'базовая';
 }
 
 export function setupMap(state, handlers){
@@ -156,44 +334,48 @@ export function setupMap(state, handlers){
   if(!svg) return;
   bindMap(handlers);
   clearStartModeMap();
-  setMapHint('Кликните на регион для информации');
+  setMapHint('Кликните по стране для деталей. Колесо — зум, перетаскивание — перемещение.');
   ensureOverlayGroups(svg);
+  ensureCountryCoords(state);
   refreshMap(state);
 }
-
-function ensureOverlayGroups(svg){
-  let routes = svg.querySelector('#map-routes');
-  let overlays = svg.querySelector('#map-overlays');
-  if(!routes){ routes = document.createElementNS('http://www.w3.org/2000/svg','g'); routes.id='map-routes'; svg.appendChild(routes); }
-  if(!overlays){ overlays = document.createElementNS('http://www.w3.org/2000/svg','g'); overlays.id='map-overlays'; svg.appendChild(overlays); }
-}
-
+/* ---------------- Main map render ---------------- */
 export function refreshMap(state){
   const svg = document.getElementById('world-svg');
   if(!svg || !state) return;
   ensureOverlayGroups(svg);
-  const selected = state.selectedRegionId;
-
-  svg.querySelectorAll('.region[data-region]').forEach(group=>{
-    const id = group.dataset.region;
+  ensureCountryCoords(state);
+  const selected = state.selectedCountryId;
+  const selectedProduct = window.__uiSelectedProduct || 'consumer';
+  svg.querySelectorAll('.country[data-country]').forEach(group=>{
+    const id = group.dataset.country;
     group.classList.toggle('selected', id === selected);
-    group.classList.toggle('home', !!state.factories.find(f=>f.regionId===id));
-    const r = getRegion(state.regions, id);
-    if(!r) return;
-    const p = getProduct('consumer');
-    const supply = state.marketSupply?.[id]?.[p.id] || r.demand[p.id];
-    const price = calcMarketPrice(r, p.id, supply);
-    const homeR = getRegion(state.regions, state.homeRegionId) || r;
-    const cogs = calcCOGS(homeR, p, 1, 0, state);
-    const margin = price>0 ? (price - cogs) / price : 0;
+    group.classList.toggle('home', !!state.factories.find(f=>f.countryId===id));
+    const c = getCountry(state.countries, id);
+    if(!c) return;
+    const supply = state.marketSupply?.[id]?.[selectedProduct] || c.demand[selectedProduct];
+    const price = calcMarketPrice(c, selectedProduct, supply);
+    const homeC = getCountry(state.countries, state.homeCountryId) || c;
+    const factory = state.factories.find(f=>f.countryId===state.homeCountryId);
+    const cogs = calcCOGS(homeC, getProduct(selectedProduct), factory?.level||1, factory?.wear||0, state);
+    let margin = 0;
+    if(state.homeCountryId && state.homeCountryId !== id){
+      const modes = allowedTransports(state.homeCountryId, id, state.countries);
+      const mode = modes.includes('sea') ? 'sea' : (modes.includes('rail') ? 'rail' : (modes.includes('truck') ? 'truck' : modes[0]));
+      if(mode){
+        const est = estimateUnitProfit(state, state.homeCountryId, id, selectedProduct, mode, 20);
+        margin = est ? est.margin : ((price-cogs)/Math.max(1,price));
+      } else {
+        margin = ((price-cogs)/Math.max(1,price));
+      }
+    } else {
+      margin = ((price-cogs)/Math.max(1,price));
+    }
     group.classList.remove('margin-good','margin-mid','margin-bad');
     if(margin > 0.25) group.classList.add('margin-good');
     else if(margin > 0.05) group.classList.add('margin-mid');
     else group.classList.add('margin-bad');
-    group.style.removeProperty('fill');
-    group.querySelectorAll('.land').forEach(path=>path.style.removeProperty('fill'));
   });
-
   drawOverlays(svg, state);
   drawRoutes(svg, state);
 }
@@ -201,22 +383,25 @@ export function refreshMap(state){
 function drawOverlays(svg, state){
   const g = svg.querySelector('#map-overlays');
   g.innerHTML = '';
-  for(const r of state.regions){
-    const t = svgEl('text', {x:r.labelX, y:r.labelY, class:'region-label', 'text-anchor':'middle'});
-    t.textContent = r.name;
+  const important = new Set();
+  if(state.selectedCountryId) important.add(state.selectedCountryId);
+  for(const f of state.factories) important.add(f.countryId);
+  for(const sh of state.shipments){ important.add(sh.from); important.add(sh.to); }
+  for(const ev of (state.activeEvents||[])){ if(ev.countryId) important.add(ev.countryId); }
+  for(const id of important){
+    const c = getCountry(state.countries, id);
+    if(!c || !c.x || !c.y) continue;
+    const hasFactory = !!state.factories.find(f=>f.countryId===id);
+    const isSelected = state.selectedCountryId === id;
+    const evCount = (state.activeEvents||[]).filter(ev=>ev.countryId===id || (ev.scope==='macroRegion' && ev.macroRegion===c.macroRegion)).length;
+    const label = (hasFactory ? '🏭 ' : '') + c.name + (evCount? ' ⚡':'');
+    const fontSize = isSelected ? 13 : 11;
+    const approxW = label.length * (fontSize*0.58);
+    const bg = svgEl('rect', {x:(c.x-approxW/2-4).toFixed(1), y:(c.y-13).toFixed(1), width:(approxW+8).toFixed(1), height:18, rx:4, class:'country-label-bg'});
+    g.appendChild(bg);
+    const t = svgEl('text', {x:c.x, y:c.y, class:'country-label' + (isSelected?' selected':''), 'text-anchor':'middle', 'font-size':fontSize});
+    t.textContent = label;
     g.appendChild(t);
-
-    const share = regionMarketShare(state, r.id);
-    const hasFactory = !!state.factories.find(f=>f.regionId===r.id);
-    const sub = svgEl('text', {x:r.labelX, y:r.labelY+18, class:'region-sub', 'text-anchor':'middle'});
-    sub.textContent = (hasFactory ? '🏭 фабрика · ' : '') + `доля ${(share*100).toFixed(0)}%`;
-    g.appendChild(sub);
-
-    if(hasFactory){
-      const icon = svgEl('text', {x:r.labelX-58, y:r.labelY-8, class:'factory-icon'});
-      icon.textContent = '🏭';
-      g.appendChild(icon);
-    }
   }
 }
 
@@ -224,15 +409,15 @@ function drawRoutes(svg, state){
   const g = svg.querySelector('#map-routes');
   g.innerHTML = '';
   for(const sh of state.shipments){
-    const from = getRegion(state.regions, sh.from);
-    const to = getRegion(state.regions, sh.to);
+    const from = getCountry(state.countries, sh.from);
+    const to = getCountry(state.countries, sh.to);
     if(!from || !to) continue;
-    const path = svgEl('path', { d: routePath(from,to), class: `ship-route ${sh.mode}` });
-    path.appendChild(svgEl('title', {})).textContent = `${from.name} → ${to.name}: ${sh.units} юн. (${TRANSPORT[sh.mode]?.name||sh.mode}), ETA ${sh.etaTurns}`;
+    const path = svgEl('path', { d: routePath(from,to), class: 'ship-route ' + sh.mode });
+    path.appendChild(svgEl('title', {})).textContent = from.name + ' → ' + to.name + ': ' + sh.units + ' ед. (' + (TRANSPORT[sh.mode]?.name||sh.mode) + '), ETA ' + sh.etaTurns;
     g.appendChild(path);
     const mid = routeMid(from,to);
-    const dot = svgEl('circle', {cx:mid.x, cy:mid.y, r:5, fill:'#ffd166', stroke:'#1a2230','stroke-width':1});
-    dot.appendChild(svgEl('title', {})).textContent = `${sh.units} юн. · ETA ${sh.etaTurns}`;
+    const dot = svgEl('circle', {cx:mid.x, cy:mid.y, r:4, class:'ship-dot'});
+    dot.appendChild(svgEl('title', {})).textContent = sh.units + ' ед. · ETA ' + sh.etaTurns;
     g.appendChild(dot);
   }
 }
@@ -240,25 +425,28 @@ function drawRoutes(svg, state){
 function curveOffset(a,b){
   const dx=b.x-a.x, dy=b.y-a.y;
   const len=Math.max(1, Math.hypot(dx,dy));
-  return {ox: -dy/len*40, oy: dx/len*40};
+  const k = Math.min(80, Math.max(18, len*0.12));
+  return {ox: -dy/len*k, oy: dx/len*k};
 }
 function routePath(a,b){
   const c = curveOffset(a,b);
   const mx=(a.x+b.x)/2 + c.ox;
   const my=(a.y+b.y)/2 + c.oy;
-  return `M ${a.x} ${a.y} Q ${mx} ${my} ${b.x} ${b.y}`;
+  return 'M ' + a.x + ' ' + a.y + ' Q ' + mx + ' ' + my + ' ' + b.x + ' ' + b.y;
 }
 function routeMid(a,b){
   const c = curveOffset(a,b);
-  return {x:(a.x+b.x)/2 + c.ox*0.5, y:(a.y+b.y)/2 + c.oy*0.5};
+  return {x:(a.x+b.x)/2 + c.ox*0.55, y:(a.y+b.y)/2 + c.oy*0.55};
 }
 function svgEl(name, attrs){
-  const el = document.createElementNS('http://www.w3.org/2000/svg', name);
+  const el = document.createElementNS(SVG_NS, name);
   for(const [k,v] of Object.entries(attrs||{})) el.setAttribute(k, v);
   return el;
 }
 
 export function renderAll(state, handlers){
+  window.__gameState = state;
+  ensureCountryCoords(state);
   renderTop(state);
   renderInspector(state, handlers);
   renderShipControls(state);
@@ -275,186 +463,212 @@ function renderTop(state){
   netEl.textContent = (lastNet>=0?'+':'') + fmtMoney(lastNet);
   netEl.className = 'kpi-value ' + (lastNet>=0?'good':'bad');
   setText('kpi-worth', fmtMoney(netWorth(state)));
-  setText('kpi-share', (globalMarketShare(state)*100).toFixed(1)+'%');
+  setText('kpi-share', (globalMarketShare(state)*100).toFixed(2)+'%');
   setText('kpi-turn', labelFor(state.year,state.quarter));
 }
-
 function renderInspector(state, handlers){
-  const r = getRegion(state.regions, state.selectedRegionId);
+  const c = getCountry(state.countries, state.selectedCountryId);
   const box = document.getElementById('inspector');
-  if(!r){ box.innerHTML = '<div class="muted">Выберите регион на карте.</div>'; setText('ins-region-name','—'); return; }
-  setText('ins-region-name', r.name);
-  const factory = state.factories.find(f=>f.regionId===r.id);
-  const share = regionMarketShare(state, r.id);
-  const storedTotal = Object.values(state.inventory[r.id]||{}).reduce((a,b)=>a+b,0);
+  if(!c){ box.innerHTML = '<div class=\"muted\">Выберите страну на карте.</div>'; setText('ins-country-name','-'); return; }
+  setText('ins-country-name', c.name);
+  const factory = state.factories.find(f=>f.countryId===c.id);
+  const share = countryMarketShare(state, c.id);
+  const storedTotal = Object.values(state.inventory[c.id]||{}).reduce((a,b)=>a+b,0);
   const buildCost = industryFactoryCost(state);
   const upgCost = factory ? calcFactoryUpgradeCostFor(factory.level, state) : 0;
-  const eventsHere = (state.activeEvents||[]).filter(e=>!e.regionId || e.regionId===r.id);
+  const macroName = MACRO_REGIONS[c.macroRegion]?.name || c.macroRegion;
+  const eventsHere = (state.activeEvents||[]).filter(e=> e.scope==='global' || (e.scope==='macroRegion' && e.macroRegion===c.macroRegion) || e.countryId===c.id);
+  let html = '<div class=\"ins-grid\">';
+  html += '<div class=\"ins-item\"><div class=\"label\">Макрорегион</div><div class=\"val\">'+escapeHtml(macroName)+'</div></div>';
+  html += '<div class=\"ins-item\"><div class=\"label\">Доступ к морю</div><div class=\"val\">'+(c.landlocked?'нет':(c.infra.port?'да (порт)':'побережье без порта'))+'</div></div>';
+  html += '<div class=\"ins-item\"><div class=\"label\">Налог / пошлина</div><div class=\"val\">'+(c.taxRate*100).toFixed(1)+'% / '+(c.tariffRate*100).toFixed(1)+'%</div></div>';
+  html += '<div class=\"ins-item\"><div class=\"label\">Инфляция / FX</div><div class=\"val\">'+(c.inflation*100).toFixed(1)+'% / '+(c.fxRisk*100).toFixed(1)+'%</div></div>';
+  html += '<div class=\"ins-item\"><div class=\"label\">Труд / энергия / сырьё</div><div class=\"val\">$'+c.labor+' / $'+c.energy+' / $'+c.rawMat+'</div></div>';
+  html += '<div class=\"ins-item\"><div class=\"label\">Склад / ваша доля</div><div class=\"val\">'+storedTotal+' ед. / '+(share*100).toFixed(2)+'%</div></div>';
+  html += '</div><div class=\"muted small\" style=\"margin-top:6px\">Инфраструктура: '+escapeHtml(infraLabel(c.infra))+'</div>';
 
-  let html = '';
-  html += `<div class="ins-grid">
-    <div class="ins-item"><div class="label">Налог на прибыль</div><div class="val">${(r.taxRate*100).toFixed(0)}%</div></div>
-    <div class="ins-item"><div class="label">Пошлина (импорт)</div><div class="val">${(r.tariffRate*100).toFixed(0)}%</div></div>
-    <div class="ins-item"><div class="label">Труд / Энергия / Сырьё</div><div class="val">$${r.labor} / $${r.energy} / $${r.rawMat}</div></div>
-    <div class="ins-item"><div class="label">Инфляция / FX-риск</div><div class="val">${(r.inflation*100).toFixed(1)}% / ${(r.fxRisk*100).toFixed(1)}%</div></div>
-    <div class="ins-item"><div class="label">Склад (занято)</div><div class="val">${storedTotal} юн.</div></div>
-    <div class="ins-item"><div class="label">Ваша доля рынка (прош. ход)</div><div class="val">${(share*100).toFixed(1)}%</div></div>
-  </div>`;
+  html += '<div class=\"section-title\">Соседи (сухопутные)</div>';
+  if(c.neighbors && c.neighbors.length){
+    html += '<div class=\"neighbor-list\">' + c.neighbors.map(nid=>{
+      const n = getCountry(state.countries,nid);
+      return n ? '<button class=\"link-btn neighbor-link\" data-country=\"'+nid+'\">'+escapeHtml(n.name)+'</button>' : '';
+    }).join('') + '</div>';
+  } else {
+    html += '<div class=\"muted small\">Сухопутных соседей нет.</div>';
+  }
 
   if(eventsHere.length){
-    html += `<div class="section-title">Активные события</div>`;
-    html += `<div class="muted small">${eventsHere.map(e=>`• ${escapeHtml(e.title)} (ещё ${e.turnsLeft} ход.)`).join('<br>')}</div>`;
+    html += '<div class=\"section-title\">Активные события</div><div class=\"muted small\">' + eventsHere.map(e=>'• '+escapeHtml(e.title)+' (ещё '+e.turnsLeft+' ход.)').join('<br>') + '</div>';
   }
 
-  html += `<div class="section-title">Фабрика и производство</div>`;
+  html += '<div class=\"section-title\">Фабрика и производство</div>';
   if(factory){
     const cap = calcProductionCapacity(factory.level, factory.wear);
-    const used = state._turnProduced?.[r.id] || 0;
-    html += `<div class="ins-grid">
-      <div class="ins-item"><div class="label">Уровень</div><div class="val">${factory.level}</div></div>
-      <div class="ins-item"><div class="label">Мощность</div><div class="val">${cap-used}/${cap} юн./ход</div></div>
-      <div class="ins-item"><div class="label">Износ</div><div class="val">${(factory.wear*100).toFixed(0)}%</div></div>
-      <div class="ins-item"><div class="label">Апгрейд</div><div class="val">$${fmt(upgCost)}</div></div>
-    </div>`;
+    const used = state._turnProduced?.[c.id] || 0;
+    html += '<div class=\"ins-grid\">';
+    html += '<div class=\"ins-item\"><div class=\"label\">Уровень</div><div class=\"val\">'+factory.level+'</div></div>';
+    html += '<div class=\"ins-item\"><div class=\"label\">Мощность</div><div class=\"val\">'+(cap-used)+'/'+cap+' ед./ход</div></div>';
+    html += '<div class=\"ins-item\"><div class=\"label\">Износ</div><div class=\"val\">'+(factory.wear*100).toFixed(0)+'%</div></div>';
+    html += '<div class=\"ins-item\"><div class=\"label\">Апгрейд</div><div class=\"val\">$'+fmt(upgCost)+'</div></div>';
+    html += '</div>';
   } else {
-    html += `<div class="muted small">Фабрики нет. Постройка: $${fmt(buildCost)}.</div>`;
+    html += '<div class=\"muted small\">Фабрики нет. Постройка: $'+fmt(buildCost)+'.</div>';
   }
 
-  html += `<div class="ins-actions">
-    <div class="row">
-      <button class="btn" id="btn-build-factory" ${(!r || !!factory || state.cash < buildCost)?'disabled':''}>Построить фабрику ($${fmt(buildCost)})</button>
-      <button class="btn" id="btn-upgrade-factory" ${(!factory || state.cash < upgCost)?'disabled':''}>Улучшить фабрику</button>
-    </div>`;
+  html += '<div class=\"ins-actions\"><div class=\"row\">';
+  html += '<button class=\"btn\" id=\"btn-build-factory\" '+((!c || !!factory || state.cash < buildCost)?'disabled':'')+'>Построить фабрику ($'+fmt(buildCost)+')</button>';
+  html += '<button class=\"btn\" id=\"btn-upgrade-factory\" '+((!factory || state.cash < upgCost)?'disabled':'')+'>Улучшить фабрику</button></div>';
 
   if(factory){
-    html += `<div class="ins-inline">
-      <label>Товар
-        <select id="prod-product">${PRODUCTS.map(p=>`<option value="${p.id}">${p.icon} ${p.name}</option>`).join('')}</select>
-      </label>
-      <label>Объём (юн.)
-        <input type="number" id="prod-qty" min="1" value="20" />
-      </label>
-      <button class="btn btn-primary" id="btn-produce">Произвести</button>
-    </div>
-    <div class="muted small" id="prod-info">—</div>`;
+    html += '<div class=\"ins-inline\"><label>Товар <select id=\"prod-product\">' + PRODUCTS.map(p=>'<option value=\"'+p.id+'\" '+((p.id===(window.__uiSelectedProduct||'consumer'))?'selected':'')+'>'+p.icon+' '+p.name+'</option>').join('') + '</select></label>';
+    html += '<label>Объём (ед.) <input type=\"number\" id=\"prod-qty\" min=\"1\" value=\"20\" /></label><button class=\"btn btn-primary\" id=\"btn-produce\">Произвести</button></div><div class=\"muted small\" id=\"prod-info\">-</div>';
   }
-  html += `</div>`;
+  html += '</div>';
 
-  html += `<div class="section-title">Склад и рынок региона</div>`;
-  html += `<table class="mini"><thead><tr><th>Товар</th><th>Цена рынка</th><th>Спрос</th><th>На складе</th><th>Себест.*</th></tr></thead><tbody>`;
+  html += '<div class=\"section-title\">Рынок страны</div><table class=\"mini\"><thead><tr><th>Товар</th><th>Цена рынка</th><th>Спрос</th><th>На складе</th><th>Себест.*</th></tr></thead><tbody>';
   for(const p of PRODUCTS){
-    const supply = state.marketSupply?.[r.id]?.[p.id] || r.demand[p.id];
-    const price = calcMarketPrice(r, p.id, supply);
-    const demand = calcDemandUnits(r, p.id, price, state);
-    const inv = state.inventory[r.id]?.[p.id] || 0;
-    const cogs = factory ? calcCOGS(r,p,factory.level,factory.wear,state) : calcCOGS(r,p,1,0,state);
-    html += `<tr><td>${p.icon} ${p.name}</td><td>$${price.toFixed(0)}</td><td>${demand}</td><td>${inv}</td><td>$${cogs.toFixed(0)}</td></tr>`;
+    const supply = state.marketSupply?.[c.id]?.[p.id] || c.demand[p.id];
+    const price = calcMarketPrice(c, p.id, supply);
+    const demand = calcDemandUnits(c, p.id, price, state);
+    const inv = state.inventory[c.id]?.[p.id] || 0;
+    const cogs = factory ? calcCOGS(c,p,factory.level,factory.wear,state) : calcCOGS(c,p,1,0,state);
+    html += '<tr><td>'+p.icon+' '+p.name+'</td><td>$'+price.toFixed(0)+'</td><td>'+demand+'</td><td>'+inv+'</td><td>$'+cogs.toFixed(0)+'</td></tr>';
   }
-  html += `</tbody></table><div class="muted small" style="margin-top:6px">*себестоимость при производстве в этом регионе (уровень/износ учитываются).</div>`;
+  html += '</tbody></table><div class=\"muted small\" style=\"margin-top:6px\">*себестоимость при производстве в этой стране (уровень/износ учитываются).</div>';
 
-  // quick sell
-  html += `<div class="section-title">Быстрая продажа со склада (в этом регионе)</div>
-    <div class="ins-inline">
-      <label>Товар <select id="sell-product">${PRODUCTS.map(p=>`<option value="${p.id}">${p.icon} ${p.name}</option>`).join('')}</select></label>
-      <label>Объём <input type="number" id="sell-qty" min="1" value="10" /></label>
-      <button class="btn" id="btn-sell">Продать</button>
-    </div>
-    <div class="muted small" id="sell-info">Продажа по текущей рыночной цене региона (с учётом спроса).</div>`;
+  html += '<div class=\"section-title\">Быстрая продажа со склада (в этой стране)</div><div class=\"ins-inline\">';
+  html += '<label>Товар <select id=\"sell-product\">' + PRODUCTS.map(p=>'<option value=\"'+p.id+'\" '+((p.id===(window.__uiSelectedProduct||'consumer'))?'selected':'')+'>'+p.icon+' '+p.name+'</option>').join('') + '</select></label>';
+  html += '<label>Объём <input type=\"number\" id=\"sell-qty\" min=\"1\" value=\"10\" /></label><button class=\"btn\" id=\"btn-sell\">Продать</button></div>';
+  html += '<div class=\"muted small\" id=\"sell-info\">Продажа по текущей рыночной цене страны (с учётом спроса).</div>';
 
-  // estimate from home
-  const homeId = state.homeRegionId;
-  if(homeId && homeId !== r.id){
-    html += `<div class="section-title">Прогноз доставки из дома (${getRegion(state.regions,homeId).name})</div>`;
-    html += `<table class="mini"><thead><tr><th>Товар</th><th>Транспорт</th><th>Профит/юн.</th><th>Маржа</th><th>ETA</th></tr></thead><tbody>`;
+  const homeId = state.homeCountryId;
+  if(homeId && homeId !== c.id){
+    const homeC = getCountry(state.countries, homeId);
+    html += '<div class=\"section-title\">Оценка доставки из базы ('+escapeHtml(homeC?.name||homeId)+')</div><table class=\"mini\"><thead><tr><th>Товар</th><th>Транспорт</th><th>Приб./ед.</th><th>Маржа</th><th>ETA</th></tr></thead><tbody>';
     for(const p of PRODUCTS){
-      const modes = allowedTransports(homeId, r.id, state.regions);
-      const mode = modes.includes('sea') ? 'sea' : modes[0];
-      if(!mode) continue;
-      const est = estimateUnitProfit(state, homeId, r.id, p.id, mode, 20);
+      const modes = allowedTransports(homeId, c.id, state.countries);
+      const mode = modes.includes('sea') ? 'sea' : (modes.includes('rail') ? 'rail' : (modes.includes('truck') ? 'truck' : modes[0]));
+      if(!mode){ html += '<tr><td>'+p.icon+' '+p.name+'</td><td colspan=\"4\" class=\"muted\">нет маршрута</td></tr>'; continue; }
+      const est = estimateUnitProfit(state, homeId, c.id, p.id, mode, 20);
       if(!est) continue;
       const cls = est.profit>=0 ? 'pnl-pos' : 'pnl-neg';
-      html += `<tr><td>${p.icon} ${p.name}</td><td>${TRANSPORT[mode].name}</td><td class="${cls}">${est.profit>=0?'+':''}$${est.profit.toFixed(1)}</td><td class="${cls}">${(est.margin*100).toFixed(1)}%</td><td>${est.turns} ход.</td></tr>`;
+      html += '<tr><td>'+p.icon+' '+p.name+'</td><td>'+TRANSPORT[mode].name+'</td><td class=\"'+cls+'\">'+(est.profit>=0?'+':'')+'$'+est.profit.toFixed(1)+'</td><td class=\"'+cls+'\">'+(est.margin*100).toFixed(1)+'%</td><td>'+est.turns+' ход.</td></tr>';
     }
-    html += `</tbody></table>`;
+    html += '</tbody></table>';
   }
-
   box.innerHTML = html;
 
-  // wire inspector actions
-  const buildBtn = document.getElementById('btn-build-factory');
-  if(buildBtn) buildBtn.onclick = ()=> handlers.onBuildFactory();
-  const upgBtn = document.getElementById('btn-upgrade-factory');
-  if(upgBtn) upgBtn.onclick = ()=> handlers.onUpgradeFactory();
-  const prodBtn = document.getElementById('btn-produce');
-  if(prodBtn) prodBtn.onclick = ()=> handlers.onProduce({ regionId: r.id, productId: val('prod-product'), units: num('prod-qty') });
-  const sellBtn = document.getElementById('btn-sell');
-  if(sellBtn) sellBtn.onclick = ()=> handlers.onSell({ regionId: r.id, productId: val('sell-product'), units: num('sell-qty') });
-
+  const buildBtn = document.getElementById('btn-build-factory'); if(buildBtn) buildBtn.onclick = ()=> handlers.onBuildFactory();
+  const upgBtn = document.getElementById('btn-upgrade-factory'); if(upgBtn) upgBtn.onclick = ()=> handlers.onUpgradeFactory();
+  const prodBtn = document.getElementById('btn-produce'); if(prodBtn) prodBtn.onclick = ()=> handlers.onProduce({ countryId: c.id, productId: val('prod-product'), units: num('prod-qty') });
+  const sellBtn = document.getElementById('btn-sell'); if(sellBtn) sellBtn.onclick = ()=> handlers.onSell({ countryId: c.id, productId: val('sell-product'), units: num('sell-qty') });
   ['prod-product','prod-qty'].forEach(id=>{
     const el=document.getElementById(id); if(!el) return;
-    el.addEventListener('change', ()=>refreshProdInfo(state, r.id));
-    el.addEventListener('input', ()=>refreshProdInfo(state, r.id));
+    el.addEventListener('change', ()=>{ window.__uiSelectedProduct = val('prod-product'); refreshProdInfo(state, c.id); refreshMap(state); });
+    el.addEventListener('input', ()=>refreshProdInfo(state, c.id));
   });
-  refreshProdInfo(state, r.id);
+  const sellProd = document.getElementById('sell-product'); if(sellProd) sellProd.addEventListener('change', ()=>{ window.__uiSelectedProduct = val('sell-product'); refreshMap(state); });
+  box.querySelectorAll('.neighbor-link[data-country]').forEach(btn=>{
+    btn.addEventListener('click', ()=>{
+      const id = btn.getAttribute('data-country');
+      if(id && handlers.onSelectCountry) handlers.onSelectCountry(id);
+    });
+  });
+  refreshProdInfo(state, c.id);
 }
 
-function refreshProdInfo(state, regionId){
+function refreshProdInfo(state, countryId){
   const el = document.getElementById('prod-info');
   if(!el) return;
-  const r = getRegion(state.regions, regionId);
+  const c = getCountry(state.countries, countryId);
   const productId = val('prod-product');
   const units = num('prod-qty');
   const p = getProduct(productId);
-  const f = state.factories.find(x=>x.regionId===regionId);
-  if(!r||!p||!f){ el.textContent='Нужна фабрика в выбранном регионе.'; return; }
+  const f = state.factories.find(x=>x.countryId===countryId);
+  if(!c||!p||!f){ el.textContent='Нужна фабрика в выбранной стране.'; return; }
   const cap = calcProductionCapacity(f.level,f.wear);
-  const used = state._turnProduced?.[regionId] || 0;
-  const cogs = calcCOGS(r,p,f.level,f.wear,state);
-  const total = cogs*units;
-  el.textContent = `Себест.: $${cogs.toFixed(1)}/юн. · Итого: $${fmt(total)} · Свободная мощность: ${cap-used}/${cap} юн.`;
+  const used = state._turnProduced?.[countryId] || 0;
+  const cogs = calcCOGS(c,p,f.level,f.wear,state);
+  el.textContent = 'Себест.: $'+cogs.toFixed(1)+'/ед. • Итого: $'+fmt(cogs*units)+' • Свободная мощность: '+(cap-used)+'/'+cap+' ед.';
 }
-
+/* ---------------- Ship controls ---------------- */
 function bindGlobalActions(handlers){
   document.getElementById('btn-next-turn').addEventListener('click', handlers.onEndTurn);
   document.getElementById('btn-ship').addEventListener('click', ()=>{
-    handlers.onShip({
-      from: val('ship-from'),
-      to: val('ship-to'),
-      productId: val('ship-product'),
-      mode: val('ship-mode'),
-      units: num('ship-qty'),
-    });
+    handlers.onShip({ from: val('ship-from'), to: val('ship-to'), productId: val('ship-product'), mode: val('ship-mode'), units: num('ship-qty') });
   });
   document.getElementById('btn-credit').addEventListener('click', handlers.onOpenCredit);
   document.getElementById('btn-credit-close').addEventListener('click', ()=>document.getElementById('credit-modal').classList.add('hidden'));
   document.getElementById('btn-take-loan').addEventListener('click', handlers.onTakeLoan);
   document.getElementById('btn-repay-loan').addEventListener('click', handlers.onRepayLoan);
   document.getElementById('btn-event-close').addEventListener('click', ()=>document.getElementById('event-modal').classList.add('hidden'));
-
-  ['ship-from','ship-to','ship-product','ship-mode','ship-qty'].forEach(id=>{
+  ['ship-from','ship-to','ship-product','ship-mode','ship-qty','ship-from-filter','ship-to-filter'].forEach(id=>{
     const el = document.getElementById(id);
-    el.addEventListener('change', ()=> refreshShipPreview(window.__gameState));
-    el.addEventListener('input', ()=> refreshShipPreview(window.__gameState));
+    if(!el) return;
+    el.addEventListener('change', ()=> { if(id==='ship-from-filter'||id==='ship-to-filter') renderShipControls(window.__gameState, true); else refreshShipPreview(window.__gameState); });
+    el.addEventListener('input', ()=> { if(id==='ship-from-filter'||id==='ship-to-filter') renderShipControls(window.__gameState, true); else refreshShipPreview(window.__gameState); });
   });
 }
 
-export function renderShipControls(state){
+export function renderShipControls(state, keepSelection=false){
   window.__gameState = state;
-  fillSelect('ship-from', state.regions.map(r=>({value:r.id,label:r.name})), state.homeRegionId);
-  const defaultTo = state.selectedRegionId !== state.homeRegionId ? state.selectedRegionId : state.regions.find(r=>r.id!==state.homeRegionId)?.id;
-  fillSelect('ship-to', state.regions.map(r=>({value:r.id,label:r.name})), defaultTo);
-  fillSelect('ship-product', PRODUCTS.map(p=>({value:p.id,label:`${p.icon} ${p.name}`})));
-  refreshShipModeOptions(state);
+  if(!state) return;
+  const fromFilter = (document.getElementById('ship-from-filter')?.value || '').trim().toLowerCase();
+  const toFilter = (document.getElementById('ship-to-filter')?.value || '').trim().toLowerCase();
+  const prevFrom = keepSelection ? val('ship-from') : null;
+  const prevTo = keepSelection ? val('ship-to') : null;
+  const prevProd = keepSelection ? val('ship-product') : null;
+  const prevMode = keepSelection ? val('ship-mode') : null;
+  const fromDefault = prevFrom || state.homeCountryId;
+  const toDefault = prevTo || (state.selectedCountryId !== state.homeCountryId ? state.selectedCountryId : (state.countries.find(c=>c.id!==state.homeCountryId)?.id || state.homeCountryId));
+  fillCountrySelect('ship-from', state.countries, fromFilter, fromDefault);
+  fillCountrySelect('ship-to', state.countries, toFilter, toDefault);
+  fillSelect('ship-product', PRODUCTS.map(p=>({value:p.id,label:p.icon+' '+p.name})), prevProd || window.__uiSelectedProduct || 'consumer');
+  refreshShipModeOptions(state, prevMode);
   refreshShipPreview(state);
 }
 
-function refreshShipModeOptions(state){
+function fillCountrySelect(id, countries, filter, selectedValue){
+  const el = document.getElementById(id);
+  if(!el) return;
+  const prev = selectedValue ?? el.value;
+  const f = (filter||'').toLowerCase();
+  const groups = {};
+  for(const mr of MACRO_REGION_LIST){ groups[mr.id] = { label: mr.name, items: [] }; }
+  for(const c of countries){
+    if(f && !c.name.toLowerCase().includes(f) && !c.id.toLowerCase().includes(f)) continue;
+    const g = groups[c.macroRegion] || (groups[c.macroRegion] = {label:c.macroRegion, items:[]});
+    g.items.push(c);
+  }
+  let html = '';
+  for(const mr of MACRO_REGION_LIST){
+    const g = groups[mr.id];
+    if(!g || !g.items.length) continue;
+    html += '<optgroup label="'+escapeHtml(g.label)+'">';
+    for(const c of g.items){ html += '<option value="'+c.id+'">'+escapeHtml(c.name)+'</option>'; }
+    html += '</optgroup>';
+  }
+  if(!html) html = '<option value=\"\">Ничего не найдено</option>';
+  el.innerHTML = html;
+  if(Array.from(el.options).some(o=>o.value===prev)) el.value = prev;
+}
+/* eslint-disable no-unused-vars */
+function _unusedFillSelect(){}
+function fillSelect(id, options, selectedValue){
+  const el = document.getElementById(id);
+  if(!el) return;
+  const prev = selectedValue ?? el.value;
+  el.innerHTML = options.map(o=>'<option value="'+o.value+'">'+escapeHtml(o.label)+'</option>').join('');
+  if(options.some(o=>String(o.value)===String(prev))) el.value = prev;
+}
+
+function refreshShipModeOptions(state, prevMode=null){
   if(!state) return;
   const from = val('ship-from');
   const to = val('ship-to');
-  const modes = (from && to && from!==to) ? allowedTransports(from,to,state.regions) : [];
-  const prev = val('ship-mode');
-  const opts = modes.length ? modes.map(m=>({value:m,label:`${TRANSPORT[m].icon} ${TRANSPORT[m].name} (вмест. ${TRANSPORT[m].capacity})`})) : [{value:'',label:'Нет доступных маршрутов'}];
+  const modes = (from && to && from!==to) ? allowedTransports(from,to,state.countries) : [];
+  const prev = prevMode || val('ship-mode');
+  const opts = modes.length ? modes.map(m=>({value:m,label:TRANSPORT[m].icon+' '+TRANSPORT[m].name+' (вмест. '+TRANSPORT[m].capacity+')'})) : [{value:'',label:'Нет доступных маршрутов'}];
   fillSelect('ship-mode', opts, prev && modes.includes(prev) ? prev : (opts[0]?.value||''));
 }
 
@@ -464,56 +678,49 @@ function refreshShipPreview(state){
   const from = val('ship-from'); const to = val('ship-to'); const productId = val('ship-product'); const mode = val('ship-mode');
   const units = num('ship-qty');
   const el = document.getElementById('ship-preview');
-  if(!from||!to||from===to||!mode||!productId||!(units>0)){ el.textContent='Выберите маршрут, товар и объём.'; return; }
+  if(!el) return;
+  if(!from||!to||!productId||!(units>0)){ el.textContent='Выберите маршрут, товар и объём.'; return; }
+  if(from===to){ el.textContent='Отгрузка внутри страны: используйте продажу со склада в инспекторе.'; return; }
+  if(!mode){ el.textContent='Нет доступного транспорта для этого маршрута (проверьте порт/ЖД/сухопутную связь).'; return; }
   const est = estimateUnitProfit(state, from, to, productId, mode, units);
   if(!est){ el.textContent='Нет данных для оценки.'; return; }
   const totalProfit = est.profit * units;
   const cls = totalProfit>=0 ? 'pnl-pos' : 'pnl-neg';
-  el.innerHTML = `Цена рынка: $${est.price.toFixed(0)} · Себест.: $${est.cogs.toFixed(0)} · Логистика: $${est.logistics.toFixed(1)} · Пошлина: $${est.tariff.toFixed(1)} · Налог: $${est.tax.toFixed(1)}<br>
-  <span class="${cls}">Ожид. прибыль: ${totalProfit>=0?'+':''}$${fmt(totalProfit)} (${(est.margin*100).toFixed(1)}% маржа) · ETA ${est.turns} ход. · Риск потерь ${(est.risk*100).toFixed(1)}%</span>`;
+  el.innerHTML = 'Цена рынка: $'+est.price.toFixed(0)+' • Себест.: $'+est.cogs.toFixed(0)+' • Логистика: $'+est.logistics.toFixed(1)+' • Пошлина: $'+est.tariff.toFixed(1)+' • Налог: $'+est.tax.toFixed(1)+'<br><span class="'+cls+'">Ожид. прибыль: '+(totalProfit>=0?'+':'')+'$'+fmt(totalProfit)+' ('+(est.margin*100).toFixed(1)+'% маржа) • ETA '+est.turns+' ход. • Риск потерь '+(est.risk*100).toFixed(1)+'%</span>';
 }
-
+/* ---------------- Logs / PnL / Modals ---------------- */
 function renderLog(state){
   const box = document.getElementById('log-box');
-  if(!state.log.length){ box.innerHTML = '<div class="muted">Пока пусто.</div>'; return; }
-  box.innerHTML = state.log.map(e=>`<div class="log-entry ${e.type}"><span class="t">[T${e.turn}]</span><span class="msg">${escapeHtml(e.text)}</span></div>`).join('');
+  if(!state.log.length){ box.innerHTML = '<div class=\"muted\">Пока пусто.</div>'; return; }
+  box.innerHTML = state.log.map(e=>'<div class=\"log-entry '+e.type+'\"><span class=\"t\">[T'+e.turn+']</span><span class=\"msg\">'+escapeHtml(e.text)+'</span></div>').join('');
 }
-
 function renderShipments(state){
   const box = document.getElementById('shipments-box');
-  if(!state.shipments.length){ box.innerHTML = '<div class="muted">Нет активных поставок.</div>'; return; }
+  if(!state.shipments.length){ box.innerHTML = '<div class=\"muted\">Нет активных доставок.</div>'; return; }
   box.innerHTML = state.shipments.map(s=>{
-    const from=getRegion(state.regions,s.from); const to=getRegion(state.regions,s.to); const p=getProduct(s.productId);
-    return `<div class="log-entry info"><span class="t">ETA ${s.etaTurns}</span><span class="msg">${p.icon} ${p.name}: ${s.units} юн. · ${from.name} → ${to.name} · ${TRANSPORT[s.mode].name}</span></div>`;
+    const from=getCountry(state.countries,s.from); const to=getCountry(state.countries,s.to); const p=getProduct(s.productId);
+    return '<div class=\"log-entry info\"><span class=\"t\">ETA '+s.etaTurns+'</span><span class=\"msg\">'+p.icon+' '+p.name+': '+s.units+' ед. • '+escapeHtml(from?.name||s.from)+' → '+escapeHtml(to?.name||s.to)+' • '+TRANSPORT[s.mode].name+'</span></div>';
   }).join('');
 }
-
 function renderPnL(state){
   const box = document.getElementById('pnl-box');
   const r = state.lastFinishedReport;
-  if(!r){ box.innerHTML = '<div class="muted">Завершите ход, чтобы увидеть отчёт.</div>'; drawChart(state); return; }
-  const pnl = {
-    revenue:r.revenue, cogs:r.cogs, logistics:r.logistics, tariffs:r.tariffs, storage:r.storage, upkeep:r.upkeep, interest:r.interest||0, other:r.other||0,
-    gross:r.revenue-r.cogs-r.logistics-r.tariffs,
-    tax:r.tax||0
-  };
+  if(!r){ box.innerHTML = '<div class=\"muted\">Завершите ход, чтобы увидеть отчёт.</div>'; drawChart(state); return; }
+  const pnl = { revenue:r.revenue, cogs:r.cogs, logistics:r.logistics, tariffs:r.tariffs, storage:r.storage, upkeep:r.upkeep, interest:r.interest||0, other:r.other||0, gross:r.revenue-r.cogs-r.logistics-r.tariffs, tax:r.tax||0 };
   pnl.operating = pnl.gross - pnl.storage - pnl.upkeep - pnl.interest - pnl.other;
   pnl.net = r.net;
-  box.innerHTML = `
-    <div class="pnl-row"><span>Выручка</span><span class="pnl-pos">+$${fmt(pnl.revenue)}</span></div>
-    <div class="pnl-row"><span>Себестоимость (производство)</span><span class="pnl-neg">-$${fmt(pnl.cogs)}</span></div>
-    <div class="pnl-row"><span>Логистика</span><span class="pnl-neg">-$${fmt(pnl.logistics)}</span></div>
-    <div class="pnl-row"><span>Пошлины</span><span class="pnl-neg">-$${fmt(pnl.tariffs)}</span></div>
-    <div class="pnl-row"><span>Хранение</span><span class="pnl-neg">-$${fmt(pnl.storage)}</span></div>
-    <div class="pnl-row"><span>Содержание фабрик</span><span class="pnl-neg">-$${fmt(pnl.upkeep)}</span></div>
-    <div class="pnl-row"><span>Проценты по кредиту</span><span class="pnl-neg">-$${fmt(pnl.interest)}</span></div>
-    <div class="pnl-row"><span>Прочие (штрафы/события)</span><span class="pnl-neg">-$${fmt(pnl.other)}</span></div>
-    <div class="pnl-row"><span>Налог на прибыль</span><span class="pnl-neg">-$${fmt(pnl.tax)}</span></div>
-    <div class="pnl-row total"><span>Чистая прибыль</span><span class="${pnl.net>=0?'pnl-pos':'pnl-neg'}">${pnl.net>=0?'+':''}$${fmt(pnl.net)}</span></div>
-  `;
+  box.innerHTML = '<div class=\"pnl-row\"><span>Выручка</span><span class=\"pnl-pos\">+$'+fmt(pnl.revenue)+'</span></div>'
+    + '<div class=\"pnl-row\"><span>Себестоимость (производство)</span><span class=\"pnl-neg\">-$'+fmt(pnl.cogs)+'</span></div>'
+    + '<div class=\"pnl-row\"><span>Логистика</span><span class=\"pnl-neg\">-$'+fmt(pnl.logistics)+'</span></div>'
+    + '<div class=\"pnl-row\"><span>Пошлины</span><span class=\"pnl-neg\">-$'+fmt(pnl.tariffs)+'</span></div>'
+    + '<div class=\"pnl-row\"><span>Хранение</span><span class=\"pnl-neg\">-$'+fmt(pnl.storage)+'</span></div>'
+    + '<div class=\"pnl-row\"><span>Содержание фабрик</span><span class=\"pnl-neg\">-$'+fmt(pnl.upkeep)+'</span></div>'
+    + '<div class=\"pnl-row\"><span>Проценты по кредиту</span><span class=\"pnl-neg\">-$'+fmt(pnl.interest)+'</span></div>'
+    + '<div class=\"pnl-row\"><span>Прочее (потери/события)</span><span class=\"pnl-neg\">-$'+fmt(pnl.other)+'</span></div>'
+    + '<div class=\"pnl-row\"><span>Налог на прибыль</span><span class=\"pnl-neg\">-$'+fmt(pnl.tax)+'</span></div>'
+    + '<div class=\"pnl-row total\"><span>Чистая прибыль</span><span class=\"'+(pnl.net>=0?'pnl-pos':'pnl-neg')+'\">'+(pnl.net>=0?'+':'')+'$'+fmt(pnl.net)+'</span></div>';
   drawChart(state);
 }
-
 let cashChart = null;
 function drawChart(state){
   const canvas = document.getElementById('chart-cash');
@@ -530,15 +737,9 @@ function drawChart(state){
       {label:'Капитализация', data:worth, borderColor:'#f5c86a', backgroundColor:'rgba(245,200,106,.08)', tension:.25, yAxisID:'y'},
       {label:'Чистая прибыль', data:net, type:'bar', backgroundColor:'rgba(78,203,113,.35)', borderColor:'#4ecb71', yAxisID:'y1'}
     ]},
-    options:{
-      responsive:true, animation:false, interaction:{mode:'index',intersect:false},
+    options:{ responsive:true, animation:false, interaction:{mode:'index',intersect:false},
       plugins:{legend:{labels:{color:'#c8d6e8', boxWidth:10}}},
-      scales:{
-        x:{ticks:{color:'#9fb0c7'}, grid:{color:'#243044'}},
-        y:{ticks:{color:'#9fb0c7'}, grid:{color:'#243044'}},
-        y1:{position:'right', ticks:{color:'#8ea3bd'}, grid:{drawOnChartArea:false}}
-      }
-    }
+      scales:{ x:{ticks:{color:'#9fb0c7'}, grid:{color:'#243044'}}, y:{ticks:{color:'#9fb0c7'}, grid:{color:'#243044'}}, y1:{position:'right', ticks:{color:'#8ea3bd'}, grid:{drawOnChartArea:false}} } }
   });
 }
 
@@ -549,61 +750,32 @@ export function showToast(msg, type='info'){
   clearTimeout(showToast._t);
   showToast._t = setTimeout(()=>el.classList.add('hidden'), 2600);
 }
-
 export function showEventModal(ev){
   if(!ev) return;
   document.getElementById('event-title').textContent = ev.title;
   document.getElementById('event-text').textContent = ev.text;
-  document.getElementById('event-effect').innerHTML = `<div class="pnl-row"><span>Тип</span><span>${escapeHtml(ev.kind)}</span></div>
-    <div class="pnl-row"><span>Длительность</span><span>${ev.turnsLeft} ход(а)</span></div>
-    <div class="pnl-row"><span>Масштаб</span><span>${ev.regionId ? 'Региональный' : 'Глобальный'}</span></div>`;
+  document.getElementById('event-effect').innerHTML = '<div class=\"pnl-row\"><span>Тип</span><span>'+escapeHtml(ev.kind)+'</span></div><div class=\"pnl-row\"><span>Масштаб</span><span>'+escapeHtml(ev.scope||'')+'</span></div><div class=\"pnl-row\"><span>Длительность</span><span>'+ev.turnsLeft+' ход(а)</span></div>';
   document.getElementById('event-modal').classList.remove('hidden');
 }
-
 export function showCreditModal(state){
   const m = document.getElementById('credit-modal');
   const info = document.getElementById('credit-info');
   const loan = state.loan;
-  info.innerHTML = `
-    <div class="pnl-row"><span>Доступный кредит</span><span>$${fmt(CREDIT.amount)}</span></div>
-    <div class="pnl-row"><span>Ставка</span><span>${(CREDIT.interestPerTurn*100).toFixed(0)}% за квартал</span></div>
-    <div class="pnl-row"><span>Текущий долг</span><span class="${loan?'pnl-neg':'pnl-pos'}">${loan ? '$'+fmt(loan.principal) : 'нет'}</span></div>
-    <div class="pnl-row"><span>Проценты за ход (если есть долг)</span><span class="pnl-neg">${loan ? '-$'+fmt(loan.principal*loan.interestPerTurn) : '$0'}</span></div>
-    <div class="pnl-row"><span>Кэш сейчас</span><span>${fmtMoney(state.cash)}</span></div>
-  `;
+  info.innerHTML = '<div class=\"pnl-row\"><span>Доступен кредит</span><span>$'+fmt(CREDIT.amount)+'</span></div><div class=\"pnl-row\"><span>Ставка</span><span>'+(CREDIT.interestPerTurn*100).toFixed(0)+'% за квартал</span></div><div class=\"pnl-row\"><span>Текущий долг</span><span class=\"'+(loan?'pnl-neg':'pnl-pos')+'\">'+(loan?'$'+fmt(loan.principal):'нет')+'</span></div><div class=\"pnl-row\"><span>Проценты за ход</span><span class=\"pnl-neg\">'+(loan?'-$'+fmt(loan.principal*loan.interestPerTurn):'')+'</span></div><div class=\"pnl-row\"><span>Кэш сейчас</span><span>'+fmtMoney(state.cash)+'</span></div>';
   document.getElementById('btn-take-loan').disabled = !!(loan && loan.principal>0);
   const canRepay = !!(loan && loan.principal>0 && state.cash >= loan.principal && (state.turn - loan.takenTurn) >= (loan.minTurns||0));
   document.getElementById('btn-repay-loan').disabled = !canRepay;
   m.classList.remove('hidden');
 }
-
 export function showGameOver(state){
   if(!state.gameOver) return;
   const m = document.getElementById('gameover-modal');
   m.classList.remove('hidden');
   document.getElementById('go-title').textContent = state.gameOver.type==='win' ? 'Победа!' : 'Банкротство';
   document.getElementById('go-reason').textContent = state.gameOver.reason;
-  const worth = netWorth(state);
-  const share = globalMarketShare(state);
-  document.getElementById('go-stats').innerHTML = `
-    <div class="pnl-row"><span>Период</span><span>${labelFor(state.year,state.quarter)}</span></div>
-    <div class="pnl-row"><span>Кэш</span><span>${fmtMoney(state.cash)}</span></div>
-    <div class="pnl-row"><span>Капитализация</span><span>${fmtMoney(worth)}</span></div>
-    <div class="pnl-row"><span>Доля рынка</span><span>${(share*100).toFixed(2)}%</span></div>
-  `;
+  document.getElementById('go-stats').innerHTML = '<div class=\"pnl-row\"><span>Период</span><span>'+labelFor(state.year,state.quarter)+'</span></div><div class=\"pnl-row\"><span>Кэш</span><span>'+fmtMoney(state.cash)+'</span></div><div class=\"pnl-row\"><span>Капитализация</span><span>'+fmtMoney(netWorth(state))+'</span></div><div class=\"pnl-row\"><span>Доля рынка</span><span>'+(globalMarketShare(state)*100).toFixed(2)+'%</span></div>';
 }
-
-export function bindRestart(handler){
-  document.getElementById('btn-restart').onclick = handler;
-}
-
-function fillSelect(id, options, selectedValue){
-  const el = document.getElementById(id);
-  if(!el) return;
-  const prev = selectedValue ?? el.value;
-  el.innerHTML = options.map(o=>`<option value="${o.value}">${escapeHtml(o.label)}</option>`).join('');
-  if(options.some(o=>String(o.value)===String(prev))) el.value = prev;
-}
+export function bindRestart(handler){ document.getElementById('btn-restart').onclick = handler; }
 
 function val(id){ const el=document.getElementById(id); return el?el.value:''; }
 function num(id){ const el=document.getElementById(id); return el?Number(el.value):0; }
