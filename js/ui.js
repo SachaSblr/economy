@@ -195,7 +195,6 @@ function bindPanZoom(svg){
       svg.classList.add('dragging');
       suppressClicks();
     }
-    try{ svg.setPointerCapture(e.pointerId); }catch(_){}
   });
 
   window.addEventListener('pointermove', (e)=>{
