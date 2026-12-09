@@ -1,15 +1,16 @@
 import { COUNTRIES } from './config.js';
 import { createInitialState, buildFactory, upgradeFactory, produce, ship, sellFromInventory, endTurn, takeLoan, repayLoan } from './state.js';
-import { initUI, setupMap, renderAll, showToast, showGameOver, bindRestart, bindMap, renderStartMap, clearStartModeMap, lockGameControls, resetSetupInspector, renderSetupInspector, openIndustryModal, setMapHint, showEventModal, showCreditModal } from './ui.js';
+import { initUI, setupMap, renderAll, showToast, showGameOver, bindRestart, bindMap, renderStartMap, clearStartModeMap, lockGameControls, resetSetupInspector, renderSetupInspector, openIndustryModal, setMapHint, showEventModal, showCreditModal, showStartPopover, hideStartPopover, getSelectedIndustryId } from './ui.js';
 
 let state = null;
-const startMode = { active: true, countryId: null };
+const startMode = { active: true, countryId: null, hoverId: null };
 
 function startGame(homeCountryId, industryId){
   state = createInitialState(homeCountryId, industryId);
   window.__gameState = state;
   startMode.active = false;
   startMode.countryId = null;
+  startMode.hoverId = null;
   clearStartModeMap();
   lockGameControls(false);
   setupMap(state, handlers);
@@ -32,23 +33,37 @@ const handlers = {
   },
   onBackToMap(){
     document.getElementById('start-modal').classList.add('hidden');
+    if(startMode.active && startMode.countryId) showStartPopover(startMode.countryId, handlers);
   },
   onSelectCountry(id){
     if(startMode.active){
       startMode.countryId = id;
+      startMode.hoverId = null;
       renderStartMap(id);
       renderSetupInspector(id, handlers);
+      showStartPopover(id, handlers);
       return;
     }
     if(!state) return;
     state.selectedCountryId = id;
     renderAll(state, handlers);
+    if(window.matchMedia && window.matchMedia('(max-width: 768px)').matches){
+      requestAnimationFrame(()=>{
+        const panel = document.querySelector('.inspector-panel');
+        if(panel) panel.scrollIntoView({ behavior:'smooth', block:'start' });
+      });
+    }
   },
   onHoverCountry(id){
-    if(!startMode.active) return;
-    startMode.countryId = id;
+    if(!startMode.active || startMode.countryId) return;
+    startMode.hoverId = id;
     renderStartMap(id);
-    renderSetupInspector(id, handlers);
+  },
+  onHoverEnd(id){
+    if(!startMode.active || startMode.countryId) return;
+    if(id && startMode.hoverId && startMode.hoverId !== id) return;
+    startMode.hoverId = null;
+    renderStartMap(null);
   },
   onEndTurn(){
     if(!state || state.gameOver) return;
@@ -118,17 +133,53 @@ function enterStartMode(){
   window.__startCountriesList = COUNTRIES;
   startMode.active = true;
   startMode.countryId = null;
+  startMode.hoverId = null;
   document.getElementById('gameover-modal').classList.add('hidden');
   document.getElementById('start-modal').classList.add('hidden');
+  hideStartPopover();
   lockGameControls(true);
   setMapHint('Шаг 1: выберите стартовую страну на карте (колесо — зум, перетаскивание — движение карты)');
   renderStartMap(null);
   resetSetupInspector();
 }
 
+function modalVisible(id){
+  const el = document.getElementById(id);
+  return !!(el && !el.classList.contains('hidden'));
+}
+
+function handleGlobalKeydown(e){
+  if(e.key !== 'Enter' && e.key !== 'Escape') return;
+  if(modalVisible('event-modal')){
+    e.preventDefault();
+    document.getElementById('event-modal').classList.add('hidden');
+    return;
+  }
+  if(modalVisible('credit-modal')){
+    e.preventDefault();
+    document.getElementById('credit-modal').classList.add('hidden');
+    return;
+  }
+  if(e.key !== 'Enter') return;
+  if(modalVisible('gameover-modal')) return;
+  if(modalVisible('start-modal')){
+    const industryId = getSelectedIndustryId();
+    if(industryId && startMode.countryId){
+      e.preventDefault();
+      handlers.onStartGame(startMode.countryId, industryId);
+    }
+    return;
+  }
+  if(startMode.active && startMode.countryId){
+    e.preventDefault();
+    handlers.onChooseCountry(startMode.countryId);
+  }
+}
+
 function init(){
   initUI(handlers);
   bindMap(handlers);
+  document.addEventListener('keydown', handleGlobalKeydown);
   enterStartMode();
   bindRestart(()=>{
     enterStartMode();

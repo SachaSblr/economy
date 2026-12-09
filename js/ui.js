@@ -3,6 +3,13 @@ import { getCountry, getProduct, calcCOGS, calcMarketPrice, calcDemandUnits, cal
 import { labelFor, fmt, fmtMoney, industryFactoryCost, calcFactoryUpgradeCostFor } from './state.js';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
+let startPopoverEl = null;
+let startPopoverCountryId = null;
+let startPopoverRaf = 0;
+let startModalIndustryId = null;
+
+export function getSelectedIndustryId(){ return startModalIndustryId; }
+
 export function initUI(handlers){
   bindTabs();
   bindGlobalActions(handlers);
@@ -59,7 +66,7 @@ export function bindMap(handlers){
       const id = group.dataset.country;
       if(!id) return;
       group.addEventListener('click', ()=>{
-        if(svg.dataset.suppressClick === '1') return;
+        if(Date.now() < (svg.__suppressClickUntil || 0)) return;
         if(handlers.onSelectCountry) handlers.onSelectCountry(id);
       });
       group.addEventListener('mouseenter', (e)=>{
@@ -67,7 +74,10 @@ export function bindMap(handlers){
         if(handlers.onHoverCountry) handlers.onHoverCountry(id);
       });
       group.addEventListener('mousemove', moveCountryTooltip);
-      group.addEventListener('mouseleave', hideCountryTooltip);
+      group.addEventListener('mouseleave', ()=>{
+        hideCountryTooltip();
+        if(handlers.onHoverEnd) handlers.onHoverEnd(id);
+      });
     });
     svg.dataset.countryBound = '1';
   }
@@ -100,12 +110,13 @@ function currentViewBox(svg){
 function applyViewBox(svg){
   const v = currentViewBox(svg);
   svg.setAttribute('viewBox', v.x + ' ' + v.y + ' ' + v.w + ' ' + v.h);
+  scheduleStartPopoverPosition();
 }
 function zoomMap(svg, factor, cx, cy){
   const base = baseViewBox(svg);
   const v = currentViewBox(svg);
   const w0 = v.w, h0 = v.h;
-  const w = Math.max(base.w * 0.12, Math.min(base.w, w0 * factor));
+  const w = Math.max(base.w / 8, Math.min(base.w, w0 * factor));
   const h = w * (base.h / base.w);
   const px = (cx === undefined) ? v.x + w0/2 : cx;
   const py = (cy === undefined) ? v.y + h0/2 : cy;
@@ -128,6 +139,7 @@ function resetMapView(svg){
   const base = baseViewBox(svg);
   svg.__vb = { x: base.x, y: base.y, w: base.w, h: base.h };
   applyViewBox(svg);
+  scheduleStartPopoverPosition();
 }
 function clientToSvg(svg, clientX, clientY){
   const v = currentViewBox(svg);
@@ -140,21 +152,71 @@ function clientToSvg(svg, clientX, clientY){
 function bindPanZoom(svg){
   if(svg.dataset.panBound) return;
   svg.dataset.panBound = '1';
+  const pointers = new Map();
   let dragging = false, moved = false, lastX = 0, lastY = 0;
+  let pinch = null;
+  const TAP_SLOP = 8;
+
+  function suppressClicks(ms = 350){
+    svg.__suppressClickUntil = Date.now() + ms;
+  }
+  function pinchInfo(){
+    const pts = Array.from(pointers.values());
+    if(pts.length < 2) return null;
+    const a = pts[0], b = pts[1];
+    return {
+      dist: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)),
+      cx: (a.x + b.x) / 2,
+      cy: (a.y + b.y) / 2
+    };
+  }
+  function endDrag(){
+    if(!dragging) return;
+    dragging = false;
+    svg.classList.remove('dragging');
+    if(moved) suppressClicks();
+  }
+
   svg.addEventListener('wheel', (e)=>{
     if(e.target.closest('.map-controls')) return;
     e.preventDefault();
     const pt = clientToSvg(svg, e.clientX, e.clientY);
     zoomMap(svg, e.deltaY < 0 ? 1/1.2 : 1.2, pt.x, pt.y);
   }, { passive: false });
+
   svg.addEventListener('pointerdown', (e)=>{
-    if(e.button !== 0) return;
-    dragging = true; moved = false; lastX = e.clientX; lastY = e.clientY;
+    if(e.pointerType === 'mouse' && e.button !== 0) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if(pointers.size === 1){
+      dragging = true; moved = false; lastX = e.clientX; lastY = e.clientY;
+    } else if(pointers.size === 2){
+      dragging = false; moved = true;
+      pinch = pinchInfo();
+      svg.classList.add('dragging');
+      suppressClicks();
+    }
+    try{ svg.setPointerCapture(e.pointerId); }catch(_){}
   });
+
   window.addEventListener('pointermove', (e)=>{
+    if(!pointers.has(e.pointerId)) return;
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if(pointers.size >= 2){
+      const info = pinchInfo();
+      if(!info) return;
+      if(!pinch){ pinch = info; return; }
+      const factor = pinch.dist / info.dist;
+      const pt = clientToSvg(svg, info.cx, info.cy);
+      zoomMap(svg, factor, pt.x, pt.y);
+      pinch = info;
+      moved = true;
+      suppressClicks();
+      if(e.cancelable) e.preventDefault();
+      return;
+    }
     if(!dragging) return;
     const dx = e.clientX - lastX, dy = e.clientY - lastY;
-    if(!moved && Math.abs(dx) + Math.abs(dy) > 3){
+    if(!moved && Math.hypot(dx, dy) > TAP_SLOP){
       moved = true;
       svg.classList.add('dragging');
     }
@@ -166,18 +228,25 @@ function bindPanZoom(svg){
     lastX = e.clientX; lastY = e.clientY;
     clampView(svg);
     applyViewBox(svg);
+    if(e.cancelable) e.preventDefault();
   });
-  const endDrag = ()=>{
-    if(!dragging) return;
-    dragging = false;
-    svg.classList.remove('dragging');
-    if(moved){
-      svg.dataset.suppressClick = '1';
-      setTimeout(()=>{ svg.dataset.suppressClick = '0'; }, 50);
+
+  const finishPointer = (e)=>{
+    if(!pointers.has(e.pointerId)) return;
+    pointers.delete(e.pointerId);
+    if(pointers.size < 2) pinch = null;
+    if(pointers.size === 1){
+      const p = Array.from(pointers.values())[0];
+      dragging = true; lastX = p.x; lastY = p.y;
+      return;
+    }
+    if(pointers.size === 0){
+      endDrag();
+      svg.classList.remove('dragging');
     }
   };
-  window.addEventListener('pointerup', endDrag);
-  window.addEventListener('pointercancel', endDrag);
+  window.addEventListener('pointerup', finishPointer);
+  window.addEventListener('pointercancel', finishPointer);
 }
 
 function ensureTooltip(){
@@ -230,6 +299,74 @@ function moveCountryTooltip(e){
 }
 function hideCountryTooltip(){ const tt=document.getElementById('map-tooltip'); if(tt) tt.classList.add('hidden'); }
 
+function ensureStartPopover(){
+  if(!startPopoverEl){
+    startPopoverEl = document.createElement('div');
+    startPopoverEl.className = 'map-select-popover hidden';
+    startPopoverEl.innerHTML = '<div class="msp-title"></div>'
+      + '<div class="msp-stats"></div>'
+      + '<button type="button" class="btn btn-primary msp-choose"></button>';
+    document.body.appendChild(startPopoverEl);
+    window.addEventListener('resize', scheduleStartPopoverPosition);
+    window.addEventListener('scroll', scheduleStartPopoverPosition, true);
+  }
+  return startPopoverEl;
+}
+export function hideStartPopover(){
+  startPopoverCountryId = null;
+  if(startPopoverEl) startPopoverEl.classList.add('hidden');
+}
+export function showStartPopover(countryId, handlers){
+  const el = ensureStartPopover();
+  const countries = window.__startCountriesList || [];
+  const c = countries.find(x=>x.id===countryId);
+  if(!c){ hideStartPopover(); return; }
+  startPopoverCountryId = countryId;
+  const demandTotal = Object.values(c.demand || {}).reduce((a,b)=>a+b,0);
+  el.querySelector('.msp-title').textContent = c.name;
+  el.querySelector('.msp-stats').innerHTML =
+      '<div class="msp-stat"><span>Налог</span><b>'+(c.taxRate*100).toFixed(0)+'%</b></div>'
+    + '<div class="msp-stat"><span>Труд</span><b>$'+c.labor+'</b></div>'
+    + '<div class="msp-stat"><span>Спрос</span><b>'+demandTotal+'</b></div>';
+  const btn = el.querySelector('.msp-choose');
+  btn.textContent = 'Выбрать эту страну (Enter)';
+  btn.onclick = ()=> { if(handlers && handlers.onChooseCountry) handlers.onChooseCountry(countryId); };
+  el.classList.remove('hidden');
+  positionStartPopover();
+}
+function scheduleStartPopoverPosition(){
+  if(!startPopoverEl || startPopoverEl.classList.contains('hidden')) return;
+  if(startPopoverRaf) return;
+  startPopoverRaf = requestAnimationFrame(()=>{ startPopoverRaf = 0; positionStartPopover(); });
+}
+function positionStartPopover(){
+  if(!startPopoverEl || startPopoverEl.classList.contains('hidden') || !startPopoverCountryId) return;
+  const svg = document.getElementById('world-svg');
+  if(!svg) return;
+  const group = svg.querySelector('.country[data-country="' + startPopoverCountryId + '"]');
+  if(!group){ hideStartPopover(); return; }
+  let target = group, bestArea = -1;
+  group.querySelectorAll('path').forEach(p=>{
+    let b;
+    try{ b = p.getBBox(); }catch(_){ return; }
+    const area = b.width * b.height;
+    if(area > bestArea){ bestArea = area; target = p; }
+  });
+  let r;
+  try{ r = target.getBoundingClientRect(); }catch(_){ return; }
+  const w = startPopoverEl.offsetWidth || 240;
+  const h = startPopoverEl.offsetHeight || 130;
+  const pad = 8;
+  const bottomLimit = window.innerWidth <= 768 ? window.innerHeight - 72 : window.innerHeight;
+  let left = r.left + r.width/2 - w/2;
+  let top = r.bottom + 10;
+  if(top + h > bottomLimit - pad) top = r.top - h - 10;
+  left = Math.max(pad, Math.min(window.innerWidth - w - pad, left));
+  top = Math.max(pad, Math.min(bottomLimit - h - pad, top));
+  startPopoverEl.style.left = left + 'px';
+  startPopoverEl.style.top = top + 'px';
+}
+
 export function setMapHint(text){ setText('map-hint', text); }
 
 export function lockGameControls(locked){
@@ -261,13 +398,14 @@ export function clearStartModeMap(){
     group.classList.remove('selected','start-selectable','home','margin-good','margin-mid','margin-bad');
   });
   hideCountryTooltip();
+  hideStartPopover();
 }
 
 export function resetSetupInspector(){
   setText('ins-country-name', '-');
   const box = document.getElementById('inspector');
   if(!box) return;
-  box.innerHTML = '<div class="start-instruction">Шаг 1: выберите стартовую страну на карте для строительства первой фабрики.</div><div class="muted">Наведите курсор на страну, чтобы увидеть экономику. Колесо мыши — зум, перетаскивание — перемещение карты. Кликните по стране, затем нажмите «Выбрать эту страну».</div>';
+  box.innerHTML = '<div class="start-instruction">Шаг 1: выберите стартовую страну на карте для строительства первой фабрики.</div><div class="muted">Наведите курсор на страну, чтобы увидеть экономику. Колесо мыши — зум, перетаскивание — перемещение карты. Кликните по стране, затем выберите её в карточке под страной или нажмите Enter.</div>';
 }
 export function renderSetupInspector(countryId, handlers){
   const countries = (window.__startCountriesList || []);
@@ -292,10 +430,8 @@ export function renderSetupInspector(countryId, handlers){
     html += '<tr><td>'+p.icon+' '+p.name+'</td><td>'+c.demand[p.id]+'</td><td>$'+c.basePrice[p.id]+'</td></tr>';
   }
   html += '</tbody></table>';
-  html += '<button class=\"btn btn-primary btn-choose-country\" id=\"btn-choose-country\">Выбрать эту страну</button><div class=\"muted small\" style=\"margin-top:8px;text-align:center\">После выбора откроется окно специализации.</div>';
+  html += '<div class="start-choose-hint">Нажмите <b>Enter</b> или кнопку под страной на карте, чтобы открыть выбор специализации.</div>';
   box.innerHTML = html;
-  const btn = document.getElementById('btn-choose-country');
-  if(btn) btn.onclick = ()=> handlers.onChooseCountry(c.id);
 }
 
 export function openIndustryModal(countryId, handlers){
@@ -305,7 +441,7 @@ export function openIndustryModal(countryId, handlers){
   const box = document.getElementById('start-industry-choices');
   if(!box) return;
   box.innerHTML = '';
-  let selectedIndustry = null;
+  startModalIndustryId = null;
   setText('start-modal-title', 'Шаг 2: выберите специализацию компании в стране '+c.name);
   setText('start-country-context', 'Страна: '+c.name+'. Выберите, что будет производить ваша первая фабрика.');
   const startBtn = document.getElementById('btn-start-game');
@@ -317,12 +453,12 @@ export function openIndustryModal(countryId, handlers){
     el.addEventListener('click', ()=>{
       box.querySelectorAll('.choice').forEach(x=>x.classList.remove('selected'));
       el.classList.add('selected');
-      selectedIndustry = ind.id;
+      startModalIndustryId = ind.id;
       startBtn.disabled = false;
     });
     box.appendChild(el);
   }
-  startBtn.onclick = ()=>{ if(!selectedIndustry) return; handlers.onStartGame(countryId, selectedIndustry); };
+  startBtn.onclick = ()=>{ if(!startModalIndustryId) return; handlers.onStartGame(countryId, startModalIndustryId); };
   document.getElementById('btn-back-to-map').onclick = ()=> handlers.onBackToMap();
   document.getElementById('start-modal').classList.remove('hidden');
 }
@@ -520,7 +656,7 @@ function renderInspector(state, handlers){
 
   if(factory){
     html += '<div class=\"ins-inline\"><label>Товар <select id=\"prod-product\">' + PRODUCTS.map(p=>'<option value=\"'+p.id+'\" '+((p.id===(window.__uiSelectedProduct||'consumer'))?'selected':'')+'>'+p.icon+' '+p.name+'</option>').join('') + '</select></label>';
-    html += '<label>Объём (ед.) <input type=\"number\" id=\"prod-qty\" min=\"1\" value=\"20\" /></label><button class=\"btn btn-primary\" id=\"btn-produce\">Произвести</button></div><div class=\"muted small\" id=\"prod-info\">-</div>';
+    html += '<label>Объём (ед.) <input type=\"number\" id=\"prod-qty\" min=\"1\" value=\"20\" />'+qtyShortcuts('prod-qty')+'</label><button class=\"btn btn-primary\" id=\"btn-produce\">Произвести</button></div><div class=\"muted small\" id=\"prod-info\">-</div>';
   }
   html += '</div>';
 
@@ -537,7 +673,7 @@ function renderInspector(state, handlers){
 
   html += '<div class=\"section-title\">Быстрая продажа со склада (в этой стране)</div><div class=\"ins-inline\">';
   html += '<label>Товар <select id=\"sell-product\">' + PRODUCTS.map(p=>'<option value=\"'+p.id+'\" '+((p.id===(window.__uiSelectedProduct||'consumer'))?'selected':'')+'>'+p.icon+' '+p.name+'</option>').join('') + '</select></label>';
-  html += '<label>Объём <input type=\"number\" id=\"sell-qty\" min=\"1\" value=\"10\" /></label><button class=\"btn\" id=\"btn-sell\">Продать</button></div>';
+  html += '<label>Объём <input type=\"number\" id=\"sell-qty\" min=\"1\" value=\"10\" />'+qtyShortcuts('sell-qty')+'</label><button class=\"btn\" id=\"btn-sell\">Продать</button></div>';
   html += '<div class=\"muted small\" id=\"sell-info\">Продажа по текущей рыночной цене страны (с учётом спроса).</div>';
 
   const homeId = state.homeCountryId;
@@ -607,6 +743,53 @@ function bindGlobalActions(handlers){
     el.addEventListener('change', ()=> { if(id==='ship-from-filter'||id==='ship-to-filter') renderShipControls(window.__gameState, true); else refreshShipPreview(window.__gameState); });
     el.addEventListener('input', ()=> { if(id==='ship-from-filter'||id==='ship-to-filter') renderShipControls(window.__gameState, true); else refreshShipPreview(window.__gameState); });
   });
+  if(!document.__qtyShortcutsBound){
+    document.__qtyShortcutsBound = true;
+    document.addEventListener('click', handleQtyShortcutClick);
+  }
+}
+
+function qtyShortcuts(id){
+  return '<div class="qty-shortcuts" data-for="'+id+'">'
+    + '<button type="button" class="btn btn-small" data-add="10">+10</button>'
+    + '<button type="button" class="btn btn-small" data-add="50">+50</button>'
+    + '<button type="button" class="btn btn-small" data-max="1">Макс</button></div>';
+}
+function handleQtyShortcutClick(e){
+  const btn = e.target.closest('.qty-shortcuts .btn');
+  if(!btn) return;
+  const wrap = btn.closest('.qty-shortcuts');
+  const input = wrap ? document.getElementById(wrap.dataset.for) : null;
+  if(!input) return;
+  e.preventDefault();
+  if(btn.dataset.add){
+    input.value = Math.max(1, Math.floor((Number(input.value) || 0) + Number(btn.dataset.add)));
+  } else if(btn.dataset.max){
+    const max = maxQtyFor(wrap.dataset.for);
+    if(max > 0) input.value = Math.max(1, Math.floor(max));
+  }
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+function maxQtyFor(id){
+  const st = window.__gameState;
+  if(!st) return 0;
+  if(id === 'prod-qty'){
+    const f = st.factories.find(x=>x.countryId===st.selectedCountryId) || st.factories.find(x=>x.countryId===st.homeCountryId);
+    if(!f) return 0;
+    const cap = calcProductionCapacity(f.level, f.wear);
+    const used = st._turnProduced?.[f.countryId] || 0;
+    return Math.max(0, cap - used);
+  }
+  if(id === 'sell-qty'){
+    const productId = val('sell-product');
+    return st.inventory?.[st.selectedCountryId]?.[productId] || 0;
+  }
+  if(id === 'ship-qty'){
+    const from = val('ship-from');
+    const productId = val('ship-product');
+    return st.inventory?.[from]?.[productId] || 0;
+  }
+  return 0;
 }
 
 export function renderShipControls(state, keepSelection=false){
