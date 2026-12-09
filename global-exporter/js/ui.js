@@ -21,12 +21,12 @@ function bindTabs(){
 export function bindMap(handlers){
   const svg = document.getElementById('world-svg');
   if(!svg || svg.dataset.bound) return;
-  svg.querySelectorAll('.land[data-region]').forEach(path=>{
-    const id = path.dataset.region;
+  svg.querySelectorAll('.region[data-region]').forEach(group=>{
+    const id = group.dataset.region;
     if(!id) return;
-    path.addEventListener('click', ()=> handlers.onSelectRegion(id));
-    path.addEventListener('mouseenter', ()=>{ if(handlers.onHoverRegion) handlers.onHoverRegion(id); });
-    path.addEventListener('dblclick', (e)=>{ e.preventDefault(); if(handlers.onRegionDblClick) handlers.onRegionDblClick(id); });
+    group.addEventListener('click', ()=> handlers.onSelectRegion(id));
+    group.addEventListener('mouseenter', ()=>{ if(handlers.onHoverRegion) handlers.onHoverRegion(id); });
+    group.addEventListener('dblclick', (e)=>{ e.preventDefault(); if(handlers.onRegionDblClick) handlers.onRegionDblClick(id); });
   });
   svg.dataset.bound = '1';
 }
@@ -48,11 +48,12 @@ export function renderStartMap(previewId){
   if(!svg) return;
   ensureOverlayGroups(svg);
   svg.classList.add('start-mode');
-  svg.querySelectorAll('.land[data-region]').forEach(path=>{
-    path.style.removeProperty('fill');
-    path.classList.remove('home');
-    path.classList.add('start-selectable');
-    path.classList.toggle('selected', path.dataset.region === previewId);
+  svg.querySelectorAll('.region[data-region]').forEach(group=>{
+    group.style.removeProperty('fill');
+    group.querySelectorAll('.land').forEach(path=>path.style.removeProperty('fill'));
+    group.classList.remove('home','margin-good','margin-mid','margin-bad');
+    group.classList.add('start-selectable');
+    group.classList.toggle('selected', group.dataset.region === previewId);
   });
   const g = svg.querySelector('#map-overlays');
   g.innerHTML = '';
@@ -69,9 +70,10 @@ export function clearStartModeMap(){
   const svg = document.getElementById('world-svg');
   if(!svg) return;
   svg.classList.remove('start-mode');
-  svg.querySelectorAll('.land[data-region]').forEach(path=>{
-    path.classList.remove('selected','start-selectable','home');
-    path.style.removeProperty('fill');
+  svg.querySelectorAll('.region[data-region]').forEach(group=>{
+    group.classList.remove('selected','start-selectable','home','margin-good','margin-mid','margin-bad');
+    group.style.removeProperty('fill');
+    group.querySelectorAll('.land').forEach(path=>path.style.removeProperty('fill'));
   });
 }
 
@@ -172,10 +174,10 @@ export function refreshMap(state){
   ensureOverlayGroups(svg);
   const selected = state.selectedRegionId;
 
-  svg.querySelectorAll('.land[data-region]').forEach(path=>{
-    const id = path.dataset.region;
-    path.classList.toggle('selected', id === selected);
-    path.classList.toggle('home', !!state.factories.find(f=>f.regionId===id));
+  svg.querySelectorAll('.region[data-region]').forEach(group=>{
+    const id = group.dataset.region;
+    group.classList.toggle('selected', id === selected);
+    group.classList.toggle('home', !!state.factories.find(f=>f.regionId===id));
     const r = getRegion(state.regions, id);
     if(!r) return;
     const p = getProduct('consumer');
@@ -184,12 +186,12 @@ export function refreshMap(state){
     const homeR = getRegion(state.regions, state.homeRegionId) || r;
     const cogs = calcCOGS(homeR, p, 1, 0, state);
     const margin = price>0 ? (price - cogs) / price : 0;
-    let fill = '#38506a';
-    if(margin > 0.25) fill = '#2f6b45';
-    else if(margin > 0.05) fill = '#7a6430';
-    else fill = '#7a3a3a';
-    if(id === selected) fill = '#3f78b2';
-    path.style.fill = fill;
+    group.classList.remove('margin-good','margin-mid','margin-bad');
+    if(margin > 0.25) group.classList.add('margin-good');
+    else if(margin > 0.05) group.classList.add('margin-mid');
+    else group.classList.add('margin-bad');
+    group.style.removeProperty('fill');
+    group.querySelectorAll('.land').forEach(path=>path.style.removeProperty('fill'));
   });
 
   drawOverlays(svg, state);

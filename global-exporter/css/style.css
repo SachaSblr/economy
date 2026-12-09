@@ -91,15 +91,23 @@ select,input{background:#0f141c;color:var(--text);border:1px solid #3a4a63;borde
 
 /* map svg */
 .world-map{width:100%;height:auto;max-height:520px;display:block;background:linear-gradient(180deg,#162235 0%, #101722 100%);border-radius:4px}
-.land{fill:#33465e;stroke:#1a2332;stroke-width:.8;cursor:pointer;transition:fill .12s, opacity .12s}
-.land:hover{opacity:.9;filter:brightness(1.2)}
-.land.selected{stroke:#8fd3ff;stroke-width:2.2;filter:brightness(1.15)}
-.land.home{stroke:#f1c40f;stroke-width:2.2}
+/* Each macroregion is a group; all country paths inside inherit its fill,
+   so hover/selection/margin colouring always affects the whole region. */
+.world-map .region{fill:#38506a;stroke:#1a2332;stroke-width:.8;cursor:pointer;transition:fill .12s, opacity .12s, filter .12s}
+.world-map .region .land{fill:inherit;stroke:inherit;stroke-width:inherit;transition:fill .12s, opacity .12s}
+.world-map .region:hover{filter:brightness(1.22);opacity:.98}
+/* margin colouring (set as a class on the region group) */
+.world-map .region.margin-good{fill:#2f6b45}
+.world-map .region.margin-mid{fill:#7a6430}
+.world-map .region.margin-bad{fill:#7a3a3a}
+.world-map .region.selected{fill:#3f78b2;stroke:#8fd3ff;stroke-width:2.2;filter:brightness(1.15)}
+.world-map .region.selected:hover{filter:brightness(1.3)}
+.world-map .region.home{stroke:#f1c40f;stroke-width:2.2}
 
 /* start screen: region selection on the map */
-.world-map.start-mode .land.start-selectable{fill:#2c4a68;cursor:pointer}
-.world-map.start-mode .land.start-selectable:hover{fill:#3f78b2;filter:brightness(1.2)}
-.world-map.start-mode .land.start-selectable.selected{fill:#3f78b2;stroke:#8fd3ff;stroke-width:2.4;filter:brightness(1.15)}
+.world-map.start-mode .region.start-selectable{fill:#2c4a68;cursor:pointer}
+.world-map.start-mode .region.start-selectable:hover{fill:#3f78b2;filter:brightness(1.2)}
+.world-map.start-mode .region.start-selectable.selected{fill:#3f78b2;stroke:#8fd3ff;stroke-width:2.4;filter:brightness(1.15)}
 .world-map.start-mode .region-label{opacity:1}
 .region-label,.region-sub{pointer-events:none}
 .region-label{font:700 22px "Segoe UI",sans-serif;fill:#eaf2ff;paint-order:stroke;stroke:#0d121a;stroke-width:4px;stroke-linejoin:round}
