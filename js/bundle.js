@@ -1541,8 +1541,9 @@ function positionStartPopover(){
     const area = b.width * b.height;
     if(area > bestArea){ bestArea = area; target = p; }
   });
-  let r;
-  try{ r = target.getBoundingClientRect(); }catch(_){ return; }
+  let r = target.getBoundingClientRect();
+  if(!r || (r.width === 0 && r.height === 0)) r = group.getBoundingClientRect();
+  if(!r || (r.width === 0 && r.height === 0)) r = svg.getBoundingClientRect();
   const w = startPopoverEl.offsetWidth || 240;
   const h = startPopoverEl.offsetHeight || 130;
   const pad = 8;
@@ -1554,7 +1555,9 @@ function positionStartPopover(){
   top = Math.max(pad, Math.min(bottomLimit - h - pad, top));
   startPopoverEl.style.left = left + 'px';
   startPopoverEl.style.top = top + 'px';
+  startPopoverEl.style.zIndex = '45';
 }
+
 
 function setMapHint(text){ setText('map-hint', text); }
 
@@ -1619,8 +1622,10 @@ function renderSetupInspector(countryId, handlers){
     html += '<tr><td>'+p.icon+' '+p.name+'</td><td>'+c.demand[p.id]+'</td><td>$'+c.basePrice[p.id]+'</td></tr>';
   }
   html += '</tbody></table>';
-  html += '<div class="start-choose-hint">Нажмите <b>Enter</b> или кнопку под страной на карте, чтобы открыть выбор специализации.</div>';
+  html += '<button type="button" class="btn btn-primary btn-choose-region" id="btn-choose-country">Выбрать эту страну (Enter)</button>';
   box.innerHTML = html;
+  const btn = document.getElementById('btn-choose-country');
+  if(btn) btn.onclick = ()=> { if(handlers && handlers.onChooseCountry) handlers.onChooseCountry(c.id); };
 }
 
 function openIndustryModal(countryId, handlers){
