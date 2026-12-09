@@ -150,13 +150,15 @@ function bindPanZoom(svg){
   svg.addEventListener('pointerdown', (e)=>{
     if(e.button !== 0) return;
     dragging = true; moved = false; lastX = e.clientX; lastY = e.clientY;
-    try{ svg.setPointerCapture(e.pointerId); }catch(_){}
-    svg.classList.add('dragging');
   });
-  svg.addEventListener('pointermove', (e)=>{
+  window.addEventListener('pointermove', (e)=>{
     if(!dragging) return;
     const dx = e.clientX - lastX, dy = e.clientY - lastY;
-    if(Math.abs(dx) + Math.abs(dy) > 2) moved = true;
+    if(!moved && Math.abs(dx) + Math.abs(dy) > 3){
+      moved = true;
+      svg.classList.add('dragging');
+    }
+    if(!moved) return;
     const v = currentViewBox(svg);
     const r = svg.getBoundingClientRect();
     v.x -= dx * (v.w / Math.max(1, r.width));
@@ -165,16 +167,17 @@ function bindPanZoom(svg){
     clampView(svg);
     applyViewBox(svg);
   });
-  const endDrag = (e)=>{
+  const endDrag = ()=>{
     if(!dragging) return;
     dragging = false;
     svg.classList.remove('dragging');
-    if(moved){ svg.dataset.suppressClick = '1'; setTimeout(()=>{ svg.dataset.suppressClick = '0'; }, 50); }
-    try{ svg.releasePointerCapture(e.pointerId); }catch(_){}
+    if(moved){
+      svg.dataset.suppressClick = '1';
+      setTimeout(()=>{ svg.dataset.suppressClick = '0'; }, 50);
+    }
   };
-  svg.addEventListener('pointerup', endDrag);
-  svg.addEventListener('pointercancel', endDrag);
-  svg.addEventListener('pointerleave', ()=>{ if(dragging){ dragging = false; svg.classList.remove('dragging'); } });
+  window.addEventListener('pointerup', endDrag);
+  window.addEventListener('pointercancel', endDrag);
 }
 
 function ensureTooltip(){
