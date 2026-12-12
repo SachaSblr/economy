@@ -433,7 +433,11 @@ function getRoute(from, to, countries){
   const a = getCountry(countries, from);
   const b = getCountry(countries, to);
   if(!a || !b) return null;
-  const dx = (a.x||0) - (b.x||0);
+  // The SVG world (2000x857) wraps around horizontally: use the shortest
+  // circular distance along X so routes across the Pacific (e.g. USA — Japan/China) are correct.
+  const WORLD_W = 2000;
+  const dxAbs = Math.abs((a.x||0) - (b.x||0));
+  const dx = Math.min(dxAbs, WORLD_W - dxAbs);
   const dy = (a.y||0) - (b.y||0);
   // SVG 2000x857 ~ world map. 1px ~ 20km (rough calibration).
   const distanceKm = Math.max(120, Math.round(Math.hypot(dx,dy) * 20));
@@ -1217,7 +1221,38 @@ function bindTabs(){
   });
 }
 /* ---------------- Overlay / drawing ---------------- */
+function isTouchDevice(){
+  try{ if(window.matchMedia && window.matchMedia('(pointer: coarse)').matches) return true; }catch(_){}
+  return 'ontouchstart' in window || (navigator.maxTouchPoints || 0) > 0;
+}
+function ensureWrapClones(svg){
+  if(svg.__wrapCloned) return;
+  const main = svg.querySelector('#map-world-main');
+  if(!main){ svg.__wrapCloned = true; return; }
+  const base = baseViewBox(svg);
+  let left = svg.querySelector('#map-wrap-left'), right = svg.querySelector('#map-wrap-right');
+  if(!left){
+    left = document.createElementNS(SVG_NS,'use');
+    left.id = 'map-wrap-left';
+    left.setAttribute('href', '#map-world-main');
+    left.setAttributeNS('http://www.w3.org/1999/xlink','xlink:href','#map-world-main');
+    left.setAttribute('x', String(-base.w));
+  }
+  if(!right){
+    right = document.createElementNS(SVG_NS,'use');
+    right.id = 'map-wrap-right';
+    right.setAttribute('href', '#map-world-main');
+    right.setAttributeNS('http://www.w3.org/1999/xlink','xlink:href','#map-world-main');
+    right.setAttribute('x', String(base.w));
+  }
+  // Insert clones before overlay groups so routes/labels stay on top.
+  const anchor = svg.querySelector('#map-routes') || main.nextSibling;
+  if(left.parentNode !== svg) svg.insertBefore(left, anchor);
+  if(right.parentNode !== svg) svg.insertBefore(right, anchor);
+  svg.__wrapCloned = true;
+}
 function ensureOverlayGroups(svg){
+  ensureWrapClones(svg);
   let routes = svg.querySelector('#map-routes');
   let overlays = svg.querySelector('#map-overlays');
   if(!routes){ routes = document.createElementNS(SVG_NS,'g'); routes.id='map-routes'; svg.appendChild(routes); }
@@ -1251,15 +1286,34 @@ function ensureCountryCoords(state){
 function bindMap(handlers){
   const svg = document.getElementById('world-svg');
   if(!svg) return;
+  ensureWrapClones(svg);
   if(!svg.dataset.countryBound){
+    svg.addEventListener('click', (e)=>{
+      if(Date.now() < (svg.__suppressClickUntil || 0)) return;
+      const group = e.target.closest('.country[data-country]');
+      if(!group) return;
+      const id = group.dataset.country;
+      if(id && handlers.onSelectCountry) handlers.onSelectCountry(id);
+    });
+    // Fallback for browsers that don't compose events through <use> shadow trees:
+    // clicking a wrap-around clone selects the corresponding country too.
+    svg.addEventListener('click', (e)=>{
+      if(Date.now() < (svg.__suppressClickUntil || 0)) return;
+      const tgt = e.target;
+      if(!tgt || tgt.tagName !== 'use' || !tgt.correspondingElement) return;
+      const orig = tgt.correspondingElement;
+      const group = orig.closest ? orig.closest('.country[data-country]') : null;
+      if(!group) return;
+      const id = group.dataset.country;
+      if(id && handlers.onSelectCountry) handlers.onSelectCountry(id);
+    });
     svg.querySelectorAll('.country[data-country]').forEach(group=>{
       const id = group.dataset.country;
       if(!id) return;
-      group.addEventListener('click', ()=>{
-        if(Date.now() < (svg.__suppressClickUntil || 0)) return;
-        if(handlers.onSelectCountry) handlers.onSelectCountry(id);
-      });
       group.addEventListener('mouseenter', (e)=>{
+        // On touch devices the unified .map-select-popover card is shown instead of the hover tooltip.
+        if(e && e.pointerType === 'touch') return;
+        if(isTouchDevice()) return;
         showCountryTooltip(id, e);
         if(handlers.onHoverCountry) handlers.onHoverCountry(id);
       });
@@ -1273,6 +1327,15 @@ function bindMap(handlers){
   }
   bindMapControls(svg);
   bindPanZoom(svg);
+  if(!svg.dataset.resizeBound){
+    svg.dataset.resizeBound = '1';
+    // Re-fit viewBox proportions when the map container resizes (rotation, layout change).
+    window.addEventListener('resize', ()=>{ applyViewBox(svg); });
+    if(typeof ResizeObserver !== 'undefined'){
+      const wrap = document.getElementById('map-wrap');
+      if(wrap) new ResizeObserver(()=>{ applyViewBox(svg); }).observe(wrap);
+    }
+  }
 }
 
 function bindMapControls(svg){
@@ -1299,6 +1362,18 @@ function currentViewBox(svg){
 }
 function applyViewBox(svg){
   const v = currentViewBox(svg);
+  // Keep viewBox proportions matched to the .map-wrap container so the map
+  // always fills 100% of the window without empty bars (with preserveAspectRatio="slice" as fallback).
+  const base = baseViewBox(svg);
+  const cw = svg.clientWidth || (svg.parentNode && svg.parentNode.clientWidth) || 0;
+  const ch = svg.clientHeight || (svg.parentNode && svg.parentNode.clientHeight) || 0;
+  if(cw > 0 && ch > 0){
+    const targetH = v.w * (ch / cw);
+    if(targetH <= base.h) v.h = targetH;
+    else { v.h = base.h; v.w = base.h * (cw / ch); }
+    clampView(svg);
+    v.y = Math.max(base.y, Math.min(base.y + base.h - v.h, v.y));
+  }
   svg.setAttribute('viewBox', v.x + ' ' + v.y + ' ' + v.w + ' ' + v.h);
   scheduleStartPopoverPosition();
 }
@@ -1322,7 +1397,14 @@ function zoomMap(svg, factor, cx, cy){
 function clampView(svg){
   const base = baseViewBox(svg);
   const v = currentViewBox(svg);
-  v.x = Math.max(base.x, Math.min(base.x + base.w - v.w, v.x));
+  // Seamless horizontal wrap-around: no hard X clamp, instead teleport the view
+  // by whole world widths so panning from America to Asia through the Pacific is endless.
+  if(base.w > 0){
+    v.x = ((v.x % base.w) + base.w) % base.w;
+  } else {
+    v.x = base.x;
+  }
+  // Vertical (North/South) stays clamped.
   v.y = Math.max(base.y, Math.min(base.y + base.h - v.h, v.y));
 }
 function resetMapView(svg){
@@ -1449,6 +1531,8 @@ function ensureTooltip(){
   return el;
 }
 function showCountryTooltip(countryId, e){
+  // Touch devices use the unified .map-select-popover card instead of the hover tooltip.
+  if(isTouchDevice() || (e && e.pointerType === 'touch')) return;
   const st = window.__gameState;
   const tt = ensureTooltip();
   const countries = (st && st.countries) || window.__startCountriesList || [];
@@ -1489,15 +1573,17 @@ function moveCountryTooltip(e){
 function hideCountryTooltip(){ const tt=document.getElementById('map-tooltip'); if(tt) tt.classList.add('hidden'); }
 
 function ensureStartPopover(){
-  if(!startPopoverEl){
+  if(!startPopoverEl || !startPopoverEl.isConnected){
+    const wrap = document.getElementById('map-wrap');
+    if(!wrap) return null;
     startPopoverEl = document.createElement('div');
     startPopoverEl.className = 'map-select-popover hidden';
     startPopoverEl.innerHTML = '<div class="msp-title"></div>'
       + '<div class="msp-stats"></div>'
       + '<button type="button" class="btn btn-primary msp-choose"></button>';
-    document.body.appendChild(startPopoverEl);
+    // Inside .map-wrap with position:absolute so the card scrolls together with the map.
+    wrap.appendChild(startPopoverEl);
     window.addEventListener('resize', scheduleStartPopoverPosition);
-    window.addEventListener('scroll', scheduleStartPopoverPosition, true);
   }
   return startPopoverEl;
 }
@@ -1507,18 +1593,27 @@ function hideStartPopover(){
 }
 function showStartPopover(countryId, handlers){
   const el = ensureStartPopover();
+  if(!el) return;
   const countries = window.__startCountriesList || [];
   const c = countries.find(x=>x.id===countryId);
   if(!c){ hideStartPopover(); return; }
   startPopoverCountryId = countryId;
-  const demandTotal = Object.values(c.demand || {}).reduce((a,b)=>a+b,0);
+  const st = window.__gameState;
+  const p = getProduct(window.__uiSelectedProduct || 'consumer');
+  const supply = (st && st.marketSupply && st.marketSupply[c.id] && st.marketSupply[c.id][p.id]) || c.demand[p.id];
+  const price = calcMarketPrice(c, p.id, supply);
+  const demand = calcDemandUnits(c, p.id, price, st);
+  const macroName = MACRO_REGIONS[c.macroRegion] ? MACRO_REGIONS[c.macroRegion].name : c.macroRegion;
   el.querySelector('.msp-title').textContent = c.name;
+  // Unified card: short statistics + choose button (previously split between #map-tooltip and popover).
   el.querySelector('.msp-stats').innerHTML =
-      '<div class="msp-stat"><span>Налог</span><b>'+(c.taxRate*100).toFixed(0)+'%</b></div>'
+      '<div class="msp-stat"><span>Макрорегион</span><b>'+escapeHtml(macroName)+'</b></div>'
+    + '<div class="msp-stat"><span>Выход к морю</span><b>'+(c.landlocked?'нет':'есть')+'</b></div>'
+    + '<div class="msp-stat"><span>Налог/пошлина</span><b>'+(c.taxRate*100).toFixed(0)+'%/'+(c.tariffRate*100).toFixed(0)+'%</b></div>'
     + '<div class="msp-stat"><span>Труд</span><b>$'+c.labor+'</b></div>'
-    + '<div class="msp-stat"><span>Спрос</span><b>'+demandTotal+'</b></div>';
+    + '<div class="msp-stat"><span>Спрос/цена</span><b>'+demand+' / $'+price.toFixed(0)+'</b></div>';
   const btn = el.querySelector('.msp-choose');
-  btn.textContent = 'Выбрать эту страну (Enter)';
+  btn.textContent = isTouchDevice() ? 'Выбрать эту страну' : 'Выбрать эту страну (Enter)';
   btn.onclick = ()=> { if(handlers && handlers.onChooseCountry) handlers.onChooseCountry(countryId); };
   el.classList.remove('hidden');
   positionStartPopover();
@@ -1531,8 +1626,19 @@ function scheduleStartPopoverPosition(){
 function positionStartPopover(){
   if(!startPopoverEl || startPopoverEl.classList.contains('hidden') || !startPopoverCountryId) return;
   const svg = document.getElementById('world-svg');
-  if(!svg) return;
-  const group = svg.querySelector('.country[data-country="' + startPopoverCountryId + '"]');
+  const wrap = document.getElementById('map-wrap');
+  if(!svg || !wrap) return;
+  // On mobile the card is pinned to the bottom of the map container via CSS
+  // (left/right/bottom), so no JS positioning is needed there.
+  if(window.innerWidth <= 768){
+    startPopoverEl.style.left = '';
+    startPopoverEl.style.top = '';
+    startPopoverEl.style.right = '';
+    startPopoverEl.style.bottom = '';
+    return;
+  }
+  const group = svg.querySelector('#map-world-main .country[data-country="' + startPopoverCountryId + '"]')
+             || svg.querySelector('.country[data-country="' + startPopoverCountryId + '"]');
   if(!group){ hideStartPopover(); return; }
   let target = group, bestArea = -1;
   group.querySelectorAll('path').forEach(p=>{
@@ -1541,20 +1647,23 @@ function positionStartPopover(){
     const area = b.width * b.height;
     if(area > bestArea){ bestArea = area; target = p; }
   });
+  const wr = wrap.getBoundingClientRect();
   let r = target.getBoundingClientRect();
   if(!r || (r.width === 0 && r.height === 0)) r = group.getBoundingClientRect();
-  if(!r || (r.width === 0 && r.height === 0)) r = svg.getBoundingClientRect();
+  if(!r || (r.width === 0 && r.height === 0)) r = wr;
   const w = startPopoverEl.offsetWidth || 240;
   const h = startPopoverEl.offsetHeight || 130;
   const pad = 8;
-  const bottomLimit = window.innerWidth <= 768 ? window.innerHeight - 72 : window.innerHeight;
-  let left = r.left + r.width/2 - w/2;
-  let top = r.bottom + 10;
-  if(top + h > bottomLimit - pad) top = r.top - h - 10;
-  left = Math.max(pad, Math.min(window.innerWidth - w - pad, left));
-  top = Math.max(pad, Math.min(bottomLimit - h - pad, top));
+  // Coordinates relative to .map-wrap (popover is absolutely positioned inside it).
+  let left = (r.left + r.width/2) - wr.left - w/2;
+  let top = (r.bottom - wr.top) + 10;
+  if(top + h > wr.height - pad) top = (r.top - wr.top) - h - 10;
+  left = Math.max(pad, Math.min(wr.width - w - pad, left));
+  top = Math.max(pad, Math.min(wr.height - h - pad, top));
   startPopoverEl.style.left = left + 'px';
   startPopoverEl.style.top = top + 'px';
+  startPopoverEl.style.right = 'auto';
+  startPopoverEl.style.bottom = 'auto';
   startPopoverEl.style.zIndex = '45';
 }
 

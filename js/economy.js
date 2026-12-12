@@ -27,7 +27,11 @@ export function getRoute(from, to, countries){
   const a = getCountry(countries, from);
   const b = getCountry(countries, to);
   if(!a || !b) return null;
-  const dx = (a.x||0) - (b.x||0);
+  // The SVG world (2000x857) wraps around horizontally: use the shortest
+  // circular distance along X so routes across the Pacific (e.g. USA — Japan/China) are correct.
+  const WORLD_W = 2000;
+  const dxAbs = Math.abs((a.x||0) - (b.x||0));
+  const dx = Math.min(dxAbs, WORLD_W - dxAbs);
   const dy = (a.y||0) - (b.y||0);
   // SVG 2000x857 ~ world map. 1px ~ 20km (rough calibration).
   const distanceKm = Math.max(120, Math.round(Math.hypot(dx,dy) * 20));
