@@ -11,8 +11,16 @@ let startModalIndustryId = null;
 export function getSelectedIndustryId(){ return startModalIndustryId; }
 
 export function initUI(handlers){
+  handlersRef = handlers;
   bindTabs();
   bindGlobalActions(handlers);
+}
+
+// Переназначение обработчиков (используется для переключения режимов сингл/лига).
+// Все обработчики вызываются через handlersRef.*, поэтому мутация объекта достаточно.
+let handlersRef = {};
+export function rebindHandlers(newHandlers){
+  Object.assign(handlersRef, newHandlers);
 }
 
 function bindTabs(){
@@ -587,6 +595,69 @@ export function setupMap(state, handlers){
   ensureCountryCoords(state);
   refreshMap(state);
 }
+// --- Режим лиги: подсветка стартовых стран команд (team1..team6) ---
+export function renderLeagueMapHighlights(league){
+  const svg = document.getElementById('world-svg');
+  if(!svg || !league) return;
+  ensureOverlayGroups(svg);
+  svg.classList.add('start-mode','league-mode');
+  const byCountry = {};
+  league.players.forEach((p,i)=>{ byCountry[p.state.homeCountryId] = i+1; });
+  svg.querySelectorAll('.country[data-country]').forEach(group=>{
+    group.classList.remove('home','margin-good','margin-mid','margin-bad','selected','start-selectable');
+    for(let i=1;i<=6;i++) group.classList.remove('team'+i);
+    const t = byCountry[group.dataset.country];
+    if(t) group.classList.add('team'+t);
+  });
+  const g = svg.querySelector('#map-overlays'); if(g) g.innerHTML='';
+  const routes = svg.querySelector('#map-routes'); if(routes) routes.innerHTML='';
+}
+
+// --- Режим лиги: карта активной команды (маржа + метки фабрик всех команд) ---
+export function refreshLeagueMap(state, league){
+  const svg = document.getElementById('world-svg');
+  if(!svg || !state || !league) return;
+  ensureOverlayGroups(svg);
+  ensureCountryCoords(state);
+  svg.classList.remove('start-mode','league-mode');
+  const selected = state.selectedCountryId;
+  const industry = INDUSTRIES.find(i=>i.id===state.industryId);
+  const focusProduct = industry?.productFocus?.[0] || 'consumer';
+  const homeId = state.homeCountryId || state.homeRegionId;
+  const teamIdx = {};
+  league.players.forEach((p,i)=>{ teamIdx[p.id] = i+1; });
+  svg.querySelectorAll('.country[data-country]').forEach(group=>{
+    const id = group.dataset.country;
+    group.classList.toggle('selected', id === selected);
+    group.classList.toggle('home', !!state.factories.find(f=>f.countryId===id));
+    for(let i=1;i<=6;i++) group.classList.remove('team'+i);
+    for(const pl of league.players){
+      if(pl.state.factories.some(f=>f.countryId===id)){
+        group.classList.add('team'+teamIdx[pl.id]);
+        break; // первая команда-владелец фабрики задаёт цвет рамки
+      }
+    }
+    const c = getCountry(state.countries, id);
+    if(!c) return;
+    let margin = -1;
+    if(homeId){
+      const modes = allowedTransports(homeId, id, state.countries);
+      let best = null;
+      for(const mode of modes){
+        const est = estimateUnitProfit(state, homeId, id, focusProduct, mode, 20);
+        if(est && (!best || est.netMargin > best.netMargin)) best = est;
+      }
+      margin = best ? best.netMargin : -1;
+    }
+    group.classList.remove('margin-good','margin-mid','margin-bad');
+    if(margin > 0.20) group.classList.add('margin-good');
+    else if(margin >= 0.05) group.classList.add('margin-mid');
+    else group.classList.add('margin-bad');
+  });
+  drawOverlays(svg, state);
+  drawRoutes(svg, state);
+}
+
 /* ---------------- Main map render ---------------- */
 export function refreshMap(state){
   const svg = document.getElementById('world-svg');
