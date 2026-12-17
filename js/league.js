@@ -5,10 +5,13 @@
 // (как в Civ VI / Victoria 3: цена зависит от суммарного предложения, объём продаж —
 // от доли товара игрока в этом предложении). Боты в v1 отсутствуют.
 
-import { PRODUCTS } from './config.js';
-import { createInitialState, emptyReport, addLog, fmt } from './state.js';
-import { getCountry, calcMarketPrice, calcDemandUnits, netWorth, inventoryUnitsValue } from './economy.js';
+import { PRODUCTS, INDUSTRIES } from './config.js';
+import { createInitialState, produce, ship, sellFromInventory, buildFactory, upgradeFactory, takeLoan, repayLoan, emptyReport, addLog, fmt } from './state.js';
+import { getCountry, calcMarketPrice, calcDemandUnits, netWorth, inventoryUnitsValue, getRoute, estimateUnitProfit } from './economy.js';
 import { rollEvent, activeEventModifiers } from './events.js';
+
+// Реэкспорты для слоя лиги (используются league-ui.js)
+export { getRoute, estimateUnitProfit };
 
 export const LEAGUE_DEFAULTS = { turnSeconds: 180, maxRounds: 10 };
 
@@ -56,7 +59,7 @@ export function addPlayerToLeague(league, { name, color, countryId, industryId, 
     isTeacher: !!isTeacher,
     state
   });
-  addLeagueLog(league, `Команда «${league.players[league.players.length-1].name>>0 ? '' : ''}${''}»加入`.slice(0,0) + `Команда «${name}» выбрала страну и вступила в лигу.`, 'good');
+  addLeagueLog(league, `Команда «${name}» выбрала страну и вступила в лигу.`, 'good');
   return { ok:true, player: league.players[league.players.length-1] };
 }
 
@@ -79,6 +82,9 @@ export function startLeague(league){
   if(league.players.length < 2) return { ok:false, msg:'Для лиги нужно минимум 2 команды.' };
   league.phase = 'playing';
   league.readyIds = [];
+  league.activePlayerId = league.players[0].id; // hot-seat: первая команда ходит первой
+  startTurnTimer(league);
+  syncGlobalEvents(league);
   addLeagueLog(league, `Лига началась: ${league.players.length} команды, ход — ${Math.round(league.turnSeconds/60)} мин, раундов — ${league.maxRounds}.`, 'good');
   return { ok:true };
 }
@@ -91,6 +97,99 @@ export function markReady(league, playerId){
 
 export function allReady(league){
   return league.phase === 'playing' && league.players.length > 0 && league.readyIds.length >= league.players.length;
+}
+
+// --- Таймер хода: 3 минуты; досрочное разрешение когда все нажали «Готов» ---
+export function remainingSeconds(league){
+  if(!league.turnDeadline) return league.turnSeconds;
+  return Math.max(0, Math.ceil((league.turnDeadline - Date.now()) / 1000));
+}
+
+export function formatTurnTime(secs){
+  const m = Math.floor(secs / 60), s = secs % 60;
+  return m + ':' + String(s).padStart(2, '0');
+}
+
+export function startTurnTimer(league){
+  league.turnDeadline = Date.now() + league.turnSeconds * 1000;
+  league.readyIds = [];
+}
+
+export function forceEndTurn(league){
+  // учитель может завершить ход в любой момент
+  return resolveLeagueTurn(league);
+}
+
+export function extendTurn(league, extraSeconds = 30){
+  if(league.turnDeadline) league.turnDeadline += extraSeconds * 1000;
+  addLeagueLog(league, `Учитель добавил ${extraSeconds} сек к ходу.`, 'info');
+}
+
+// --- Действия текущей команды (hot-seat): работают только для activePlayerId ---
+export function leagueProduce(league, { countryId, productId, units }){
+  const pl = getActivePlayer(league);
+  if(!pl) return { ok:false, msg:'Нет активной команды.' };
+  return produce(pl.state, countryId, productId, units);
+}
+
+export function leagueShip(league, args){
+  const pl = getActivePlayer(league);
+  if(!pl) return { ok:false, msg:'Нет активной команды.' };
+  return ship(pl.state, args);
+}
+
+export function leagueSell(league, { countryId, productId, units }){
+  const pl = getActivePlayer(league);
+  if(!pl) return { ok:false, msg:'Нет активной команды.' };
+  return sellFromInventory(pl.state, countryId, productId, units);
+}
+
+export function leagueBuildFactory(league, countryId){
+  const pl = getActivePlayer(league);
+  if(!pl) return { ok:false, msg:'Нет активной команды.' };
+  return buildFactory(pl.state, countryId || pl.state.selectedCountryId);
+}
+
+export function leagueUpgradeFactory(league, countryId){
+  const pl = getActivePlayer(league);
+  if(!pl) return { ok:false, msg:'Нет активной команды.' };
+  return upgradeFactory(pl.state, countryId || pl.state.selectedCountryId);
+}
+
+export function leagueTakeLoan(league){
+  const pl = getActivePlayer(league);
+  if(!pl) return { ok:false, msg:'Нет активной команды.' };
+  return takeLoan(pl.state);
+}
+
+export function leagueRepayLoan(league){
+  const pl = getActivePlayer(league);
+  if(!pl) return { ok:false, msg:'Нет активной команды.' };
+  return repayLoan(pl.state);
+}
+
+export function getActivePlayer(league){
+  if(!league || !league.players.length) return null;
+  return league.players.find(p=>p.id===league.activePlayerId) || league.players[0];
+}
+
+export function advanceActivePlayer(league){
+  const alive = league.players.filter(p=>!isPlayerDone(p));
+  if(!alive.length) return null;
+  const idx = alive.findIndex(p=>p.id===league.activePlayerId);
+  const next = alive[(idx + 1) % alive.length];
+  league.activePlayerId = next.id;
+  return next;
+}
+
+export function isPlayerDone(player){
+  const st = player.state;
+  return !!st.eliminated || !!(st.gameOver && st.gameOver.type === 'lose');
+}
+
+export function syncGlobalEvents(league){
+  // economy.js читает активные общемировые события через window.__globalEvents
+  window.__globalEvents = (league && league.phase === 'playing') ? (league.globalEvents || []) : [];
 }
 
 // --- Глобальный рынок: суммарное предложение всех команд ---
@@ -267,12 +366,15 @@ export function resolveLeagueTurn(league){
 
   league.round += 1;
   league.readyIds = [];
+  startTurnTimer(league);   // новый ход — новый 3-минутный таймер
+  syncGlobalEvents(league); // цены между ходами учитывают актуальные мировые события
 
   // Фаза D: таблица лидеров + проверка конца игры.
   updateStandings(league);
   const alive = league.players.filter(p=>!p.state.eliminated && !p.state.gameOver);
   if(league.round >= league.maxRounds || alive.length <= 1 && league.players.length > 1){
     finishLeague(league);
+    syncGlobalEvents(league);
   }
   return { ok:true, results };
 }
@@ -359,7 +461,7 @@ function resolvePlayerTurn(state, league, player){
   state.pendingEvent = newEvent || null;
   if(newEvent){
     state.activeEvents.push(newEvent);
-    addLog(state, `Событие: ${newEvent.title}`, 'bad');
+    addLog(state, `Событие: ${newEvent.title} — ${newEvent.text}`, 'bad');
   }
 
   // 8. история
@@ -482,7 +584,7 @@ export function simulateLeague(nPlayers=3, rounds=6){
   const countries = JSON.parse(JSON.stringify(window.__startCountriesList || []));
   if(countries.length < nPlayers) throw new Error('No countries list for simulation');
   const picks = ['us','cn','de','in','br','jp','gb','ng'].filter(id=>countries.some(c=>c.id===id)).slice(0,nPlayers);
-  const industries = ['electronics','clothing','coffee'];
+  const industries = INDUSTRIES.map(i=>i.id);
   const league = createLeague({ turnSeconds: 180, maxRounds: rounds });
   picks.forEach((cid,i)=>{
     addPlayerToLeague(league, { name:'Team'+(i+1), countryId: cid, industryId: industries[i%3] });
@@ -491,25 +593,14 @@ export function simulateLeague(nPlayers=3, rounds=6){
   for(let r=0;r<rounds;r++){
     for(const pl of league.players){
       const st = pl.state;
-      // простая стратегия: производить и отправлять домой/в соседний рынок
+      // простая стратегия: производить потребительские товары на стартовой фабрике
       const f = st.factories[0];
-      if(f){
-        const prodId = industries.indexOf(st.industryId)===0 ? 'tech' : 'consumer';
-        import_produceSafe(st, f.countryId, prodId, 20);
-      }
+      if(f) produce(st, f.countryId, 'consumer', 20);
     }
     resolveLeagueTurn(league);
     tickActiveEvents(league);
   }
   return league;
-}
-
-function import_produceSafe(st, countryId, productId, units){
-  try{
-    // лёгкая версия produce без импорта во избежание циклов (state.produce доступен через window в браузере)
-    const fn = window.__produceFn;
-    if(typeof fn === 'function') fn(st, countryId, productId, units);
-  }catch(_){}
 }
 
 // Совместимость: пересчёт теневой доли рынка после отключения ботов.

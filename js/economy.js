@@ -125,7 +125,11 @@ export function calcMarketPrice(country, productId, supplyUnits){
   const base = country.basePrice[productId];
   const supply = Math.max(1, supplyUnits);
   const ratio = demand / supply;
-  const price = base * Math.pow(ratio, 1 / p.elasticity);
+  let price = base * Math.pow(ratio, 1 / p.elasticity);
+  // общемировые события лиги: ценовые множители (например, топливный кризис)
+  for(const ev of window.__globalEvents || []){
+    if(ev.turnsLeft > 0 && ev.effect?.type === 'priceMult' && (!ev.product || ev.product === productId)) price *= ev.effect.mult;
+  }
   return +clamp(price, base*0.45, base*2.2).toFixed(2);
 }
 
@@ -134,8 +138,13 @@ export function calcDemandUnits(country, productId, price, state=null){
   const baseDemand = country.demand[productId];
   const basePrice = country.basePrice[productId];
   const ev = state ? activeEventModifiers(state, country.id, {phase:'demand', productId}) : {demandMult:1};
+  let demandMult = ev.demandMult || 1;
+  // общемировые события лиги: множители спроса
+  for(const ge of window.__globalEvents || []){
+    if(ge.turnsLeft > 0 && ge.effect?.type === 'demandMult' && (!ge.effect.product || ge.effect.product === productId)) demandMult *= ge.effect.mult;
+  }
   const rel = price / basePrice;
-  const demand = baseDemand * Math.pow(1/rel, p.elasticity) * ev.demandMult;
+  const demand = baseDemand * Math.pow(1/rel, p.elasticity) * demandMult;
   return Math.max(0, Math.round(demand));
 }
 
